@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="800" viewBox="0 0 1180 800" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrowBrand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4f46e5"/>
+    </marker>
+    <linearGradient id="svcBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef2ff"/>
+      <stop offset="1" stop-color="#f8fafc"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect width="1180" height="800" fill="#ffffff"/>
+
+  <text x="40" y="52" font-size="24" font-weight="700" fill="#0f172a">小智语音问答服务 · 系统结构</text>
+  <text x="40" y="78" font-size="13" fill="#64748b">独立部署的 REST 服务：ASR / TTS / 问答逻辑与原 ESP32 实时链路完全解耦</text>
+
+  <!-- 客户端 -->
+  <text x="60" y="130" font-size="13" font-weight="700" fill="#475569">调用方</text>
+  <g filter="url(#shadow)">
+    <rect x="40" y="146" width="230" height="86" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="60" y="176" font-size="14" font-weight="600" fill="#0f172a">浏览器 Demo 页</text>
+    <text x="60" y="198" font-size="12" fill="#64748b">GET /  ·  文本 + 麦克风录音</text>
+    <text x="60" y="216" font-size="12" fill="#64748b">Audio 播放 / 延迟展示</text>
+
+    <rect x="40" y="250" width="230" height="76" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="60" y="278" font-size="14" font-weight="600" fill="#0f172a">Postman / curl</text>
+    <text x="60" y="300" font-size="12" fill="#64748b">接口联调、示例集合</text>
+
+    <rect x="40" y="344" width="230" height="76" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="60" y="372" font-size="14" font-weight="600" fill="#0f172a">业务系统 / 设备</text>
+    <text x="60" y="394" font-size="12" fill="#64748b">任意 HTTP 客户端</text>
+  </g>
+
+  <!-- 服务容器 -->
+  <rect x="310" y="110" width="470" height="640" rx="16" fill="url(#svcBg)" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="336" y="140" font-size="15" font-weight="700" fill="#3730a3">FastAPI 独立服务　127.0.0.1:8020</text>
+  <text x="336" y="160" font-size="11" fill="#6366f1">app/main.py · app/api/routes.py</text>
+
+  <g filter="url(#shadow)">
+    <rect x="336" y="176" width="418" height="86" rx="10" fill="#ffffff" stroke="#818cf8"/>
+    <text x="356" y="204" font-size="14" font-weight="600" fill="#0f172a">REST 路由层</text>
+    <text x="356" y="226" font-size="11.5" fill="#475569">POST /ask　/ask/voice　/asr　/tts</text>
+    <text x="356" y="246" font-size="11.5" fill="#475569">GET /health　/metrics　/sessions　/media</text>
+
+    <rect x="336" y="282" width="200" height="86" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="356" y="308" font-size="13.5" font-weight="600" fill="#0f172a">会话管理</text>
+    <text x="356" y="329" font-size="11" fill="#475569">内存 TTL 1800s</text>
+    <text x="356" y="347" font-size="11" fill="#475569">多轮上下文 ≤8 轮</text>
+    <text x="356" y="362" font-size="11" fill="#475569">services/dialogue.py</text>
+
+    <rect x="554" y="282" width="200" height="86" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="574" y="308" font-size="13.5" font-weight="600" fill="#0f172a">问答引擎</text>
+    <text x="574" y="329" font-size="11" fill="#475569">系统提示词 + 历史</text>
+    <text x="574" y="347" font-size="11" fill="#475569">口语化裁剪 / 兜底</text>
+    <text x="574" y="362" font-size="11" fill="#475569">services/llm.py</text>
+
+    <rect x="336" y="388" width="418" height="104" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="356" y="414" font-size="13.5" font-weight="600" fill="#0f172a">LLM Provider 抽象（OpenAI 兼容协议）</text>
+    <rect x="356" y="426" width="180" height="48" rx="8" fill="#eef2ff" stroke="#c7d2fe"/>
+    <text x="372" y="447" font-size="12" font-weight="600" fill="#3730a3">OpenAICompatProvider</text>
+    <text x="372" y="464" font-size="10.5" fill="#6366f1">DeepSeek / 通义 / 豆包 / Ollama</text>
+    <rect x="554" y="426" width="180" height="48" rx="8" fill="#fef3c7" stroke="#fde68a"/>
+    <text x="570" y="447" font-size="12" font-weight="600" fill="#92400e">RuleProvider（兜底）</text>
+    <text x="570" y="464" font-size="10.5" fill="#a16207">无 key / 超时仍可应答</text>
+
+    <rect x="336" y="512" width="200" height="96" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="356" y="538" font-size="13.5" font-weight="600" fill="#0f172a">ASR 适配层</text>
+    <text x="356" y="559" font-size="11" fill="#475569">ffmpeg 解码 → 16k PCM</text>
+    <text x="356" y="577" font-size="11" fill="#475569">FunASR 推理 + 标签解析</text>
+    <text x="356" y="595" font-size="11" fill="#475569">services/asr.py · audio.py</text>
+
+    <rect x="554" y="512" width="200" height="96" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="574" y="538" font-size="13.5" font-weight="600" fill="#0f172a">TTS 适配层</text>
+    <text x="574" y="559" font-size="11" fill="#475569">edge-tts 流式合成 mp3</text>
+    <text x="574" y="577" font-size="11" fill="#475569">音色 / 语速 / 音量校验</text>
+    <text x="574" y="595" font-size="11" fill="#475569">services/tts.py</text>
+
+    <rect x="336" y="628" width="418" height="98" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="356" y="654" font-size="13.5" font-weight="600" fill="#0f172a">可观测性与存储</text>
+    <text x="356" y="675" font-size="11" fill="#475569">data/metrics.jsonl（成功率 / P50 / P95）· data/logs/service.log</text>
+    <text x="356" y="693" font-size="11" fill="#475569">data/media/*.mp3（TTL 1h，上限 200，自动清理）</text>
+    <text x="356" y="711" font-size="11" fill="#475569">统一错误信封 {"ok": false, "error": {"code", "message"}}</text>
+  </g>
+
+  <!-- 外部依赖 -->
+  <text x="856" y="130" font-size="13" font-weight="700" fill="#475569">外部依赖</text>
+  <g filter="url(#shadow)">
+    <rect x="826" y="146" width="310" height="90" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="846" y="174" font-size="13.5" font-weight="600" fill="#0f172a">LLM API（HTTPS）</text>
+    <text x="846" y="196" font-size="11.5" fill="#475569">DeepSeek / 通义千问 / 豆包 / 智谱</text>
+    <text x="846" y="216" font-size="11.5" fill="#475569">或本地 Ollama / vLLM（OpenAI 兼容）</text>
+
+    <rect x="826" y="262" width="310" height="76" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="846" y="290" font-size="13.5" font-weight="600" fill="#0f172a">Edge TTS（在线合成）</text>
+    <text x="846" y="312" font-size="11.5" fill="#475569">免费、无需 API Key，约 2~6s/句</text>
+
+    <rect x="826" y="364" width="310" height="90" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="846" y="392" font-size="13.5" font-weight="600" fill="#0f172a">SenseVoiceSmall 模型</text>
+    <text x="846" y="414" font-size="11.5" fill="#475569">FunASR 本地 CPU 推理，约 1s/句</text>
+    <text x="846" y="434" font-size="11.5" fill="#475569">models/SenseVoiceSmall/model.pt</text>
+
+    <rect x="826" y="480" width="310" height="76" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="846" y="508" font-size="13.5" font-weight="600" fill="#0f172a">ffmpeg</text>
+    <text x="846" y="530" font-size="11.5" fill="#475569">任意浏览器录音格式 → PCM 16k mono</text>
+  </g>
+
+  <!-- 请求链路 -->
+  <g stroke="#4f46e5" stroke-width="2" fill="none" marker-end="url(#arrowBrand)">
+    <path d="M 270 190 C 300 190 300 200 332 210"/>
+    <path d="M 270 288 C 300 288 300 260 332 235"/>
+    <path d="M 270 380 C 300 380 300 330 332 300"/>
+  </g>
+  <text x="40" y="446" font-size="11" fill="#64748b">调用方式：JSON 或 multipart</text>
+  <text x="40" y="464" font-size="10.5" fill="#94a3b8">JSON → /ask</text>
+  <text x="40" y="481" font-size="10.5" fill="#94a3b8">multipart → /ask/voice、/asr</text>
+
+  <g stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+    <path d="M 754 216 L 822 190"/>
+    <path d="M 754 340 C 780 340 790 300 822 300"/>
+    <path d="M 754 560 L 822 512"/>
+    <path d="M 754 452 L 822 420"/>
+  </g>
+  <text x="787" y="214" font-size="10.5" fill="#475569" stroke="#ffffff" stroke-width="5" paint-order="stroke">问答</text>
+  <text x="787" y="338" font-size="10.5" fill="#475569" stroke="#ffffff" stroke-width="5" paint-order="stroke">TTS</text>
+  <text x="787" y="450" font-size="10.5" fill="#475569" stroke="#ffffff" stroke-width="5" paint-order="stroke">解码</text>
+  <text x="787" y="568" font-size="10.5" fill="#475569" stroke="#ffffff" stroke-width="5" paint-order="stroke">ASR</text>
+
+  <!-- 底部说明 -->
+  <rect x="40" y="770" width="1100" height="0" fill="none"/>
+  <text x="40" y="782" font-size="11.5" fill="#94a3b8">已移除：ESP32 音频编解码、WebSocket 双向通道、VAD 打断、OTA/MCP 等实时链路依赖。所有能力均可通过标准 HTTP 调用。</text>
+</svg>

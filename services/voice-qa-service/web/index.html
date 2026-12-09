@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小智 · 语音问答服务</title>
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --card: #ffffff;
+    --ink: #1f2430;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --brand: #4f46e5;
+    --brand-soft: #eef2ff;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --err: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 12px 20px;
+    background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    background: #f3f4f6; color: var(--muted);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #chat {
+    flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .msg { display: flex; gap: 10px; max-width: 86%; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; background: var(--brand-soft); color: var(--brand);
+  }
+  .msg.user .avatar { background: #e0f2fe; color: #0369a1; }
+  .bubble {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px; line-height: 1.65; font-size: 14px; white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user .bubble { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .meta { margin-top: 6px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
+  .msg.user .meta { color: #e0e7ff; justify-content: flex-end; }
+  .bubble audio { width: 100%; margin-top: 8px; height: 32px; }
+  .tag { padding: 1px 6px; border-radius: 4px; background: #f3f4f6; }
+  .tag.degraded { background: #fef3c7; color: #92400e; }
+  footer {
+    background: var(--card); border-top: 1px solid var(--line); padding: 12px 20px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .row { display: flex; gap: 10px; align-items: flex-end; }
+  textarea {
+    flex: 1; resize: none; min-height: 44px; max-height: 140px; padding: 11px 14px;
+    border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; outline: none;
+  }
+  textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+  button {
+    border: 0; border-radius: 10px; padding: 11px 18px; font: inherit; font-size: 14px;
+    cursor: pointer; background: var(--brand); color: #fff; white-space: nowrap;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: #f3f4f6; color: var(--ink); }
+  button.mic { background: #0ea5e9; width: 44px; height: 44px; padding: 0; font-size: 18px; }
+  button.mic.recording { background: var(--err); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.4); } 50% { box-shadow: 0 0 0 10px rgba(220,38,38,0); } }
+  .hint { font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  aside {
+    width: 280px; border-left: 1px solid var(--line); background: var(--card);
+    padding: 18px; overflow-y: auto; font-size: 13px;
+  }
+  aside h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .kv span:first-child { color: var(--muted); flex: 0 0 auto; }
+  .kv span:last-child { text-align: right; overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.45; }
+  .kv:last-child { border-bottom: 0; }
+  aside .panel { margin-bottom: 22px; }
+  aside input[type="text"] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px;
+  }
+  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; line-height: 2; }
+  .empty b { color: var(--ink); }
+  @media (max-width: 860px) { aside { display: none; } .msg { max-width: 96%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>小智 · 语音问答服务</h1>
+  <span class="sub" id="version"></span>
+  <div class="spacer"></div>
+  <span class="pill"><i class="dot" id="dot-health"></i><span id="txt-health">检测中</span></span>
+  <a class="pill" href="/docs" target="_blank" style="text-decoration:none">API 文档</a>
+</header>
+
+<main>
+  <div id="chat">
+    <div class="empty" id="empty">
+      你好，我是 <b>小智</b>。<br />
+      可以打字提问，也可以点右下角 🎤 说话，我会用语音回答。<br />
+      <span style="font-size:12px">所有请求都走 REST API，文本问答 / 语音问答 / ASR / TTS 均已解耦。</span>
+    </div>
+  </div>
+
+  <aside>
+    <div class="panel">
+      <h2>服务状态</h2>
+      <div class="kv"><span>ASR</span><span id="s-asr">-</span></div>
+      <div class="kv"><span>LLM</span><span id="s-llm">-</span></div>
+      <div class="kv"><span>TTS</span><span id="s-tts">-</span></div>
+      <div class="kv"><span>ffmpeg</span><span id="s-ffmpeg">-</span></div>
+      <div class="kv"><span>会话数</span><span id="s-sessions">-</span></div>
+    </div>
+    <div class="panel">
+      <h2>本次会话</h2>
+      <div class="kv"><span>session_id</span><span id="s-session">自动生成</span></div>
+      <div class="kv"><span>轮次</span><span id="s-turns">0</span></div>
+      <button class="ghost" id="btn-new" style="width:100%;margin-top:10px">开启新会话</button>
+    </div>
+    <div class="panel">
+      <h2>调用设置</h2>
+      <label class="kv" style="border:0"><span>语音回复</span><input type="checkbox" id="opt-audio" checked /></label>
+      <div style="margin-top:8px">
+        <div style="color:var(--muted);margin-bottom:6px">X-API-Key（服务启用鉴权时填写）</div>
+        <input type="text" id="opt-key" placeholder="留空表示不鉴权" />
+      </div>
+    </div>
+    <div class="panel">
+      <h2>示例问题</h2>
+      <div id="samples" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <div class="row">
+    <textarea id="input" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+    <button class="mic" id="btn-mic" title="点击开始录音，再点一次结束并发送">🎤</button>
+    <button id="btn-send">发送</button>
+  </div>
+  <div class="hint">
+    <span id="hint-text">就绪</span>
+    <span id="rec-timer" style="display:none;color:var(--err)">● 录音中 0.0s</span>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  sessionId: localStorage.getItem("xz_session") || null,
+  turns: 0,
+  busy: false,
+  recorder: null,
+  chunks: [],
+  recStart: 0,
+  timer: null,
+  stream: null,
+};
+
+const SAMPLES = [
+  "你好，介绍一下你自己",
+  "现在的北京时间是几点？",
+  "用三句话说明什么是 REST API",
+  "讲个冷笑话",
+];
+
+SAMPLES.forEach((q) => {
+  const b = document.createElement("button");
+  b.className = "ghost";
+  b.style.textAlign = "left";
+  b.textContent = q;
+  b.onclick = () => { $("input").value = q; sendText(); };
+  $("samples").appendChild(b);
+});
+
+function apiKey() { return $("opt-key").value.trim(); }
+function headers(extra) {
+  const h = Object.assign({}, extra || {});
+  if (apiKey()) h["X-API-Key"] = apiKey();
+  return h;
+}
+function fmtMs(ms) {
+  if (ms == null) return "-";
+  return ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : Math.round(ms) + "ms";
+}
+function scrollBottom() { const c = $("chat"); c.scrollTop = c.scrollHeight; }
+
+function addMsg(role, html, metaHtml) {
+  $("empty") && $("empty").remove();
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + role;
+  const av = document.createElement("div");
+  av.className = "avatar";
+  av.textContent = role === "user" ? "我" : "智";
+  const box = document.createElement("div");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.innerHTML = html;
+  box.appendChild(bubble);
+  if (metaHtml) {
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.innerHTML = metaHtml;
+    box.appendChild(meta);
+  }
+  wrap.appendChild(av);
+  wrap.appendChild(box);
+  $("chat").appendChild(wrap);
+  scrollBottom();
+  return { bubble, box };
+}
+
+function metaLine(provider, timings, degraded) {
+  const parts = [];
+  if (timings.asr_ms != null) parts.push("ASR " + fmtMs(timings.asr_ms));
+  if (timings.llm_ms != null) parts.push("LLM " + fmtMs(timings.llm_ms));
+  if (timings.tts_ms) parts.push("TTS " + fmtMs(timings.tts_ms));
+  if (timings.total_ms != null) parts.push("总计 " + fmtMs(timings.total_ms));
+  let html = parts.map((p) => `<span class="tag">${p}</span>`).join("");
+  if (provider) html += `<span class="tag${degraded ? " degraded" : ""}">${provider}${degraded ? " · 兜底" : ""}</span>`;
+  return html;
+}
+
+function attachAudio(box, url, autoplay) {
+  const audio = document.createElement("audio");
+  audio.controls = true;
+  audio.src = url;
+  box.querySelector(".bubble").appendChild(audio);
+  if (autoplay) audio.play().catch(() => {});
+}
+
+function setBusy(flag, hint) {
+  state.busy = flag;
+  $("btn-send").disabled = flag;
+  $("btn-mic").disabled = flag;
+  $("hint-text").textContent = hint || (flag ? "处理中…" : "就绪");
+}
+
+function errText(data, fallback) {
+  if (data && data.error) return `[${data.error.code}] ${data.error.message}`;
+  return fallback || "请求失败";
+}
+
+async function sendText(text) {
+  const content = (text || $("input").value).trim();
+  if (!content || state.busy) return;
+  $("input").value = "";
+  addMsg("user", escapeHtml(content), "");
+  setBusy(true, "思考中…");
+  try {
+    const res = await fetch("/api/v1/ask", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        text: content,
+        session_id: state.sessionId,
+        want_audio: $("opt-audio").checked,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) { addMsg("assistant", "⚠️ " + escapeHtml(errText(data)), ""); return; }
+    onReply(data);
+  } catch (e) {
+    addMsg("assistant", "⚠️ 网络错误：" + escapeHtml(String(e)), "");
+  } finally { setBusy(false); }
+}
+
+async function sendAudio(blob) {
+  addMsg("user", "🎤 语音消息…", "");
+  setBusy(true, "识别中…");
+  const fd = new FormData();
+  fd.append("file", blob, "record.webm");
+  if (state.sessionId) fd.append("session_id", state.sessionId);
+  fd.append("want_audio", $("opt-audio").checked ? "true" : "false");
+  try {
+    const res = await fetch("/api/v1/ask/voice", { method: "POST", headers: headers(), body: fd });
+    const data = await res.json();
+    if (!res.ok) { addMsg("assistant", "⚠️ " + escapeHtml(errText(data)), ""); return; }
+    // 用识别结果替换「语音消息…」占位
+    const bubbles = $("chat").querySelectorAll(".msg.user .bubble");
+    if (bubbles.length) bubbles[bubbles.length - 1].textContent = "🎤 " + data.asr.text;
+    onReply(data, true);
+  } catch (e) {
+    addMsg("assistant", "⚠️ 网络错误：" + escapeHtml(String(e)), "");
+  } finally { setBusy(false); }
+}
+
+function onReply(data, autoplay) {
+  state.sessionId = data.session_id;
+  localStorage.setItem("xz_session", data.session_id);
+  state.turns = data.answer.turn_index || (state.turns + 1);
+  const box = addMsg("assistant", escapeHtml(data.answer.text),
+    metaLine(data.answer.provider, data.timings, data.answer.degraded));
+  if (data.audio && data.audio.url) attachAudio(box.box, data.audio.url, autoplay);
+  if (data.asr) {
+    const meta = box.box.querySelector(".meta");
+    meta.insertAdjacentHTML("afterbegin",
+      `<span class="tag">识别：${escapeHtml(data.asr.text)}</span>`);
+  }
+  updateSide();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function updateSide() {
+  $("s-session").textContent = state.sessionId ? state.sessionId.slice(0, 12) + "…" : "自动生成";
+  $("s-turns").textContent = state.turns;
+}
+
+async function loadHealth() {
+  try {
+    const res = await fetch("/api/v1/health", { headers: headers() });
+    const h = await res.json();
+    const ok = h.status === "ok";
+    $("dot-health").className = "dot " + (ok ? "ok" : "warn");
+    $("txt-health").textContent = ok ? "服务正常" : "ASR 加载中";
+    $("version").textContent = "v" + h.version;
+    $("s-asr").textContent = (h.asr.ready ? "就绪" : "加载中") + " · " + h.asr.model;
+    $("s-llm").textContent = h.llm.provider + " · " + h.llm.model + (h.llm.api_key_configured ? "" : "（无 key）");
+    $("s-llm").title = h.llm.model;
+    $("s-tts").textContent = h.tts.provider + " · " + h.tts.voice.replace(/^[a-z]{2,3}-[A-Z]{2,4}-/, "").replace("Neural", "");
+    $("s-tts").title = h.tts.voice;
+    $("s-ffmpeg").textContent = h.ffmpeg ? "可用" : "缺失";
+    $("s-sessions").textContent = h.sessions.active_sessions;
+    if (!h.asr.ready && h.asr.error) $("s-asr").title = h.asr.error;
+  } catch (e) {
+    $("dot-health").className = "dot err";
+    $("txt-health").textContent = "服务不可达";
+  }
+}
+
+/* ---------------- 录音 ---------------- */
+async function toggleRecord() {
+  if (state.recorder) { stopRecord(); return; }
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
+  } catch (e) {
+    alert("无法获取麦克风权限：" + e);
+    return;
+  }
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", ""];
+  const type = types.find((t) => !t || MediaRecorder.isTypeSupported(t)) || "";
+  state.chunks = [];
+  state.recorder = new MediaRecorder(state.stream, type ? { mimeType: type } : undefined);
+  state.recorder.ondataavailable = (ev) => { if (ev.data.size) state.chunks.push(ev.data); };
+  state.recorder.onstop = () => {
+    const blob = new Blob(state.chunks, { type: state.recorder.mimeType || "audio/webm" });
+    state.stream.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+    state.recorder = null;
+    if (blob.size < 2000) { setBusy(false, "录音太短，请重试"); return; }
+    sendAudio(blob);
+  };
+  state.recorder.start();
+  state.recStart = performance.now();
+  $("btn-mic").classList.add("recording");
+  $("rec-timer").style.display = "inline";
+  $("hint-text").textContent = "再次点击麦克风结束录音";
+  state.timer = setInterval(() => {
+    $("rec-timer").textContent = "● 录音中 " + ((performance.now() - state.recStart) / 1000).toFixed(1) + "s";
+  }, 100);
+}
+
+function stopRecord() {
+  if (!state.recorder) return;
+  clearInterval(state.timer);
+  $("btn-mic").classList.remove("recording");
+  $("rec-timer").style.display = "none";
+  setBusy(true, "识别中…");
+  state.recorder.stop();
+}
+
+/* ---------------- 事件 ---------------- */
+$("btn-send").onclick = () => sendText();
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+$("btn-mic").onclick = toggleRecord;
+$("btn-new").onclick = async () => {
+  if (state.sessionId) {
+    try { await fetch("/api/v1/sessions/" + state.sessionId, { method: "DELETE", headers: headers() }); } catch (e) {}
+  }
+  state.sessionId = null; state.turns = 0;
+  localStorage.removeItem("xz_session");
+  $("chat").innerHTML = "";
+  location.reload();
+};
+$("opt-key").addEventListener("change", () => localStorage.setItem("xz_key", apiKey()));
+$("opt-key").value = localStorage.getItem("xz_key") || "";
+
+loadHealth();
+updateSide();
+setInterval(loadHealth, 15000);
+</script>
+</body>
+</html>

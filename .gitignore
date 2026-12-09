@@ -1,0 +1,25 @@
+# ==== 密钥与本地配置（绝不入库）====
+.env
+*.env
+!.env.example
+
+# ==== 上游项目与第三方依赖（体积大，不随本仓库分发）====
+xiaozhi-esp32-server/
+**/node_modules/
+**/.venv/
+**/venv/
+
+# ==== 运行时与构建产物 ====
+**/__pycache__/
+*.py[cod]
+**/.pytest_cache/
+services/voice-qa-service/data/
+services/voice-dialog-service/logs/
+services/voice-dialog-service/samples_output/
+web-client/dist/
+
+# ==== 编辑器 / 系统文件 ====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

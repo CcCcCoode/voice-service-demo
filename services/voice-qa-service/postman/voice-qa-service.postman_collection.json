@@ -1,0 +1,628 @@
+{
+  "info": {
+    "name": "小智语音问答服务",
+    "description": "独立部署的语音问答 REST 服务。导入后设置 baseUrl / apiKey 变量即可运行；语音相关请求需先选择本地音频文件。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8020"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "sessionId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "问答（核心）",
+      "item": [
+        {
+          "name": "1. 文本问答",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask"
+              ],
+              "query": []
+            },
+            "description": "输入文本，返回回答（want_audio=false 只返回文本）。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"你好，介绍一下你自己\",\n  \"want_audio\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('返回回答文本', () => pm.expect(body.answer.text).to.be.a('string').and.not.empty);",
+                  "pm.test('provider 字段存在', () => pm.expect(body.answer.provider).to.be.a('string'));",
+                  "pm.collectionVariables.set('sessionId', body.session_id);",
+                  "console.log('回答:', body.answer.text, '| provider:', body.answer.provider, '| degraded:', body.answer.degraded);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "2. 文本问答（带语音）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask"
+              ],
+              "query": []
+            },
+            "description": "want_audio=true 时同步返回 mp3 地址，可直接用浏览器播放。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"说一句欢迎词\",\n  \"want_audio\": true,\n  \"voice\": \"zh-CN-XiaoxiaoNeural\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('返回 audio.url', () => pm.expect(body.audio.url).to.be.a('string'));",
+                  "pm.test('TTS 延迟存在', () => pm.expect(body.audio.latency_ms).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "3. 多轮追问（同一会话）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask"
+              ],
+              "query": []
+            },
+            "description": "复用上一步保存的 sessionId，验证上下文记忆。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"我刚才问了你什么？\",\n  \"session_id\": \"{{sessionId}}\",\n  \"want_audio\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('turn_index 递增', () => pm.expect(body.answer.turn_index).to.be.above(1));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "4. 语音问答（ASR→LLM→TTS）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask/voice",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask",
+                "voice"
+              ],
+              "query": []
+            },
+            "description": "上传一段音频，返回识别文本、回答文本与合成语音地址。运行前请在 Body 中选择本地音频文件。",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "session_id",
+                  "value": "{{sessionId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "want_audio",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('识别出文本', () => pm.expect(body.asr.text).to.be.a('string').and.not.empty);",
+                  "pm.test('返回回答', () => pm.expect(body.answer.text).to.be.a('string').and.not.empty);",
+                  "console.log('ASR:', body.asr.text, '| 回答:', body.answer.text, '| 耗时:', JSON.stringify(body.timings));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "5. 空文本（异常用例）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask"
+              ],
+              "query": []
+            },
+            "description": "验证统一错误信封：空文本应返回 422 INVALID_REQUEST。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422', () => pm.response.to.have.status(422));",
+                  "pm.test('错误码存在', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "原子能力",
+      "item": [
+        {
+          "name": "1. 语音识别 ASR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/asr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "asr"
+              ],
+              "query": []
+            },
+            "description": "单独调用 ASR，返回文本、语种、情感与耗时。",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "language",
+                  "value": "auto",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('返回文本', () => pm.expect(body.text).to.be.a('string').and.not.empty);",
+                  "console.log('识别:', body.text, '| 语种:', body.language, '| 情感:', body.emotion);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "2. 语音合成 TTS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tts"
+              ],
+              "query": []
+            },
+            "description": "返回 audio/mpeg 二进制；Postman 中点击 Send and Download 保存 mp3。",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "text",
+                  "value": "你好，我是小智，很高兴认识你。",
+                  "type": "text"
+                },
+                {
+                  "key": "voice",
+                  "value": "zh-CN-XiaoxiaoNeural",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('内容类型为 audio/mpeg', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('audio/mpeg'));",
+                  "pm.test('返回时长头', () => pm.expect(pm.response.headers.has('X-Latency-Ms')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "会话",
+      "item": [
+        {
+          "name": "1. 查询会话",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionId}}"
+              ],
+              "query": []
+            },
+            "description": "查看指定会话的历史轮次。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('包含 turns', () => pm.expect(pm.response.json().turns).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "2. 删除会话",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionId}}"
+              ],
+              "query": []
+            },
+            "description": "释放会话内存。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('deleted=true', () => pm.expect(pm.response.json().deleted).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "系统",
+      "item": [
+        {
+          "name": "1. 健康检查",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ],
+              "query": []
+            },
+            "description": "无需鉴权；status=ok 表示 ASR 已就绪。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('ASR 就绪', () => pm.expect(h.asr.ready).to.be.true);",
+                  "console.log('LLM:', h.llm.provider, h.llm.model, '| ffmpeg:', h.ffmpeg);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "2. 运行指标",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "metrics"
+              ],
+              "query": []
+            },
+            "description": "按接口聚合调用次数、成功率、P50/P95。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('有聚合结果', () => pm.expect(pm.response.json().total_requests).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "3. 服务信息",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "info"
+              ],
+              "query": []
+            },
+            "description": "返回版本与接口清单。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ]
+}

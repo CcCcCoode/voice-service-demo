@@ -1,0 +1,229 @@
+{
+  "health": {
+    "status": "ok",
+    "uptime_s": 42.0,
+    "asr": {
+      "provider": "fun_local",
+      "module": "FunASR",
+      "model_dir": "models/SenseVoiceSmall",
+      "device": "cpu"
+    },
+    "tts": {
+      "provider": "edge",
+      "module": "EdgeTTS",
+      "voice": "zh-CN-XiaoxiaoNeural"
+    },
+    "ffmpeg": true,
+    "python": "3.11.5",
+    "time": "2026-12-09T20:04:16+08:00"
+  },
+  "asr": {
+    "samples": [
+      {
+        "sample": "zh.mp3",
+        "status": 200,
+        "ok": true,
+        "text": "开饭时间早上9点至下午5点。",
+        "language": "auto",
+        "audio_duration_s": 5.616,
+        "latency_ms": 1514.8,
+        "asr_latency_ms": 1443.4,
+        "model": "SenseVoiceSmall"
+      },
+      {
+        "sample": "en.mp3",
+        "status": 200,
+        "ok": true,
+        "text": "The tribal chieftain called for the boy and presented him with 50 pieces of code.",
+        "language": "auto",
+        "audio_duration_s": 7.176,
+        "latency_ms": 1555.0,
+        "asr_latency_ms": 1466.2,
+        "model": "SenseVoiceSmall"
+      },
+      {
+        "sample": "ja.mp3",
+        "status": 200,
+        "ok": true,
+        "text": "うちの中学は弁当制で持っていきない場合は50円の学校販売のパンを買う。",
+        "language": "auto",
+        "audio_duration_s": 7.224,
+        "latency_ms": 1622.7,
+        "asr_latency_ms": 1532.1,
+        "model": "SenseVoiceSmall"
+      }
+    ],
+    "latency": {
+      "count": 8,
+      "avg_ms": 1352.0,
+      "p50_ms": 1312.7,
+      "p95_ms": 1622.7,
+      "min_ms": 1138.1,
+      "max_ms": 1622.7
+    }
+  },
+  "tts": {
+    "samples": [
+      {
+        "text": "你好，我是小智，这是语音合成接口验证。",
+        "status": 200,
+        "size_bytes": 26208,
+        "latency_ms": 2816.1,
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-ca30b2e1a0.mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "audio_info": {
+          "duration": "00:00:04.37",
+          "audio": "mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s",
+          "stream": "Stream #0:0: Audio: mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s"
+        }
+      },
+      {
+        "text": "今天天气怎么样？适合出门散步吗？",
+        "status": 200,
+        "size_bytes": 24048,
+        "latency_ms": 2665.6,
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-369fe51030.mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "audio_info": {
+          "duration": "00:00:04.01",
+          "audio": "mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s",
+          "stream": "Stream #0:0: Audio: mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s"
+        }
+      },
+      {
+        "text": "Hello, this is the xiaozhi text to speech verification.",
+        "status": 200,
+        "size_bytes": 25776,
+        "latency_ms": 2694.6,
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-0e6c97b687.mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "audio_info": {
+          "duration": "00:00:04.30",
+          "audio": "mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s",
+          "stream": "Stream #0:0: Audio: mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s"
+        }
+      },
+      {
+        "text": "一二三四五，上山打老虎。",
+        "status": 200,
+        "size_bytes": 18576,
+        "latency_ms": 2131.2,
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-18d8b630bd.mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "audio_info": {
+          "duration": "00:00:03.10",
+          "audio": "mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s",
+          "stream": "Stream #0:0: Audio: mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s"
+        }
+      },
+      {
+        "text": "这是一段较长的测试文本，用于验证微软 Edge TTS 在服务器端的合成耗时与稳定性。",
+        "status": 200,
+        "size_bytes": 49392,
+        "latency_ms": 2251.8,
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-82bccb08c6.mp3",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "audio_info": {
+          "duration": "00:00:08.23",
+          "audio": "mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s",
+          "stream": "Stream #0:0: Audio: mp3 (mp3float), 24000 Hz, mono, fltp, 48 kb/s"
+        }
+      }
+    ],
+    "latency": {
+      "count": 5,
+      "avg_ms": 2511.9,
+      "p50_ms": 2665.6,
+      "p95_ms": 2816.1,
+      "min_ms": 2131.2,
+      "max_ms": 2816.1
+    }
+  },
+  "voice_chat": [
+    {
+      "status": 200,
+      "ok": true,
+      "input": {
+        "audio_duration_s": 5.616
+      },
+      "asr": {
+        "text": "开饭时间早上9点至下午5点。",
+        "language": "auto",
+        "latency_ms": 1145.9
+      },
+      "reply": {
+        "text": "好的，我在。这是服务器模拟的语音回复。"
+      },
+      "tts": {
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-9c48737ddf.mp3",
+        "format": "mp3",
+        "size_bytes": 28224,
+        "latency_ms": 2183.4
+      },
+      "timings": {
+        "asr_ms": 1145.9,
+        "tts_ms": 2183.4,
+        "total_ms": 3404.5
+      }
+    },
+    {
+      "status": 200,
+      "ok": true,
+      "input": {
+        "audio_duration_s": 5.616
+      },
+      "asr": {
+        "text": "开饭时间早上9点至下午5点。",
+        "language": "auto",
+        "latency_ms": 1133.1
+      },
+      "reply": {
+        "text": "好的，我在。这是服务器模拟的语音回复。"
+      },
+      "tts": {
+        "audio_url": "http://127.0.0.1:8010/media/tts-rest-20261209-619b0432b1.mp3",
+        "format": "mp3",
+        "size_bytes": 28224,
+        "latency_ms": 2264.2
+      },
+      "timings": {
+        "asr_ms": 1133.1,
+        "tts_ms": 2264.2,
+        "total_ms": 3470.2
+      }
+    }
+  ],
+  "metrics": {
+    "total_requests": 34,
+    "by_endpoint": {
+      "asr": {
+        "count": 17,
+        "ok": 17,
+        "avg_ms": 1106.2,
+        "p50_ms": 1138.1,
+        "p95_ms": 1555.0,
+        "max_ms": 1622.7,
+        "min_ms": 750.7
+      },
+      "tts": {
+        "count": 11,
+        "ok": 11,
+        "avg_ms": 5116.1,
+        "p50_ms": 6959.8,
+        "p95_ms": 7760.5,
+        "max_ms": 7760.5,
+        "min_ms": 2131.2
+      },
+      "voice_chat": {
+        "count": 6,
+        "ok": 6,
+        "avg_ms": 4795.3,
+        "p50_ms": 3470.2,
+        "p95_ms": 7857.0,
+        "max_ms": 7857.0,
+        "min_ms": 2697.2
+      }
+    }
+  },
+  "generated_at": "2026-12-09 20:04:47"
+}
