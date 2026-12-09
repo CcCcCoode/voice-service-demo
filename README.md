@@ -1,11 +1,11 @@
-# 智能语音交互服务（xiaozhi）
+﻿# 智能语音交互服务
 
-本地语音交互项目：浏览器语音交互页面 + xiaozhi-esp32-server 服务端本地部署 + ASR/TTS 接口验证服务，以及**独立语音问答 REST 服务**（`services/voice-qa-service/`，不依赖 ESP32 实时链路）。
+本地语音交互项目：浏览器语音交互页面 + 上游语音服务端（ESP32 语音助手项目）本地部署 + ASR/TTS 语音对话服务，以及**独立部署的语音问答 REST 服务**（`services/voice-qa-service/`，不依赖实时音频链路）。
 
 ## 项目结构
 
 ```
-智能语音交互服务（xiaozhi）/
+智能语音交互服务/
 ├─ README.md                            # 项目总览与使用方式（本文件）
 ├─ services/
 │  ├─ voice-dialog-service/             # 语音对话服务：ASR / TTS / 端到端语音对话（端口 8010）
@@ -66,7 +66,7 @@
 │  ├─ config.yaml                       # 上游服务端配置模板
 │  ├─ Deployment.md / Deployment_all.md # 上游部署说明
 │  └─ jsdelivr-tree.json                # 模型/资源下载清单
-└─ xiaozhi-esp32-server/                # 上游项目 xinnan-tech/xiaozhi-esp32-server（本地部署）
+└─ xiaozhi-esp32-server/                # 上游语音服务端（本地部署；已 gitignore，不纳入仓库）
    ├─ main/xiaozhi-server/              # 服务端源码
    │  ├─ app.py                         # WebSocket / HTTP 入口
    │  ├─ config.yaml                    # 服务端配置
@@ -224,3 +224,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1       # 停止
 7. 配置：在 `main/xiaozhi-server/data/.config.yaml` 配置 `server.ip=127.0.0.1`、`port=8000`、`http_port=8003`，`selected_module` 选择 ASR=FunASR、VAD=SileroVAD、TTS=EdgeTTS。
 8. 启动并验证：执行启动脚本或手动命令；运行 `verify_api.py` 重新生成验证报告。
 9. 语音问答服务：`cd services\voice-qa-service` → `copy .env.example .env`（填 `LLM_API_KEY`，不填则规则引擎兜底）→ 用同一个 venv 执行 `powershell -File scripts\start.ps1`。模型目录会自动在 `models/SenseVoiceSmall` 与仓库根目录 `xiaozhi-esp32-server/...` 中查找，也可用 `ASR_MODEL_DIR` 指定；完整步骤与反向代理、FAQ 见 [services/voice-qa-service/docs/deployment.md](services/voice-qa-service/docs/deployment.md)。
+
