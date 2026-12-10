@@ -425,33 +425,6 @@ a:focus-visible {
   font-weight: 600;
 }
 
-/* ---------------------------------------------------------- 抽屉过渡 */
-.drawer-fade-enter-active,
-.drawer-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.drawer-fade-from {
-  opacity: 0;
-}
-
-.drawer-fade-to {
-  opacity: 1;
-}
-
-.drawer-slide-enter-active,
-.drawer-slide-leave-active {
-  transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.drawer-slide-from {
-  transform: translateX(100%);
-}
-
-.drawer-slide-to {
-  transform: translateX(0);
-}
-
 /* ---------------------------------------------------------- 输入区 */
 .composer-input {
   display: flex;

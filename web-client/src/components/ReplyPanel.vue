@@ -1,96 +1,25 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
   audioUrl: { type: String, default: '' },
-  autoplay: { type: Boolean, default: false },
+  playing: { type: Boolean, default: false },
+  currentTime: { type: Number, default: 0 },
+  duration: { type: Number, default: 0 },
 })
 
-const emit = defineEmits(['playing', 'blocked', 'ended', 'error'])
-
-const audioEl = ref(null)
-const playing = ref(false)
-const currentTime = ref(0)
-const duration = ref(0)
+const emit = defineEmits(['toggle', 'seek'])
 
 const progress = computed(() => {
-  if (!duration.value || !Number.isFinite(duration.value)) return 0
-  return Math.min(100, Math.max(0, (currentTime.value / duration.value) * 100))
+  if (!props.duration || !Number.isFinite(props.duration)) return 0
+  return Math.min(100, Math.max(0, (props.currentTime / props.duration) * 100))
 })
 
-watch(
-  () => props.audioUrl,
-  async (url) => {
-    playing.value = false
-    currentTime.value = 0
-    duration.value = 0
-    await nextTick()
-    const element = audioEl.value
-    if (!url || !element) return
-    element.load()
-    if (!props.autoplay) return
-    try {
-      await element.play()
-      playing.value = true
-      emit('playing')
-    } catch {
-      // 浏览器自动播放策略可能拦截，交给用户点击播放
-      emit('blocked')
-    }
-  },
-)
-
-function toggle() {
-  const element = audioEl.value
-  if (!element) return
-  if (playing.value) {
-    element.pause()
-    return
-  }
-  element
-    .play()
-    .then(() => {
-      playing.value = true
-      emit('playing')
-    })
-    .catch(() => emit('error'))
-}
-
-function onPlay() {
-  playing.value = true
-}
-
-function onPause() {
-  playing.value = false
-}
-
-function onEnded() {
-  playing.value = false
-  currentTime.value = duration.value
-  emit('ended')
-}
-
-function onTimeUpdate() {
-  const element = audioEl.value
-  if (element) currentTime.value = element.currentTime
-}
-
-function onLoadedMetadata() {
-  const element = audioEl.value
-  if (element && Number.isFinite(element.duration)) duration.value = element.duration
-}
-
-function onError() {
-  playing.value = false
-  emit('error')
-}
-
 function seek(event) {
-  const element = audioEl.value
-  if (!element || !Number.isFinite(element.duration)) return
+  if (!props.duration) return
   const rect = event.currentTarget.getBoundingClientRect()
   const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-  element.currentTime = ratio * element.duration
+  emit('seek', ratio)
 }
 
 function formatClock(seconds) {
@@ -110,7 +39,7 @@ function formatClock(seconds) {
         </svg>
         语音回复
       </span>
-      <span v-if="audioUrl" class="reply-state">语音已生成</span>
+      <span v-if="audioUrl" class="reply-state">{{ playing ? '正在播放' : '语音已生成' }}</span>
     </header>
 
     <div class="reply-body">
@@ -125,7 +54,7 @@ function formatClock(seconds) {
       </div>
 
       <div v-else class="player">
-        <button class="play-btn" type="button" :aria-label="playing ? '暂停' : '播放'" @click="toggle">
+        <button class="play-btn" type="button" :aria-label="playing ? '暂停' : '播放'" @click="emit('toggle')">
           <svg v-if="!playing" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" />
           </svg>
@@ -160,19 +89,6 @@ function formatClock(seconds) {
         </a>
       </div>
     </div>
-
-    <audio
-      ref="audioEl"
-      :src="audioUrl || undefined"
-      preload="auto"
-      @play="onPlay"
-      @pause="onPause"
-      @ended="onEnded"
-      @timeupdate="onTimeUpdate"
-      @loadedmetadata="onLoadedMetadata"
-      @error="onError"
-      hidden
-    ></audio>
   </section>
 </template>
 

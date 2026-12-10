@@ -1,12 +1,5 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  Dialog,
-  DialogPanel,
-  DialogTitle,
-  TransitionChild,
-  TransitionRoot,
-} from '@headlessui/vue'
 
 import ChatHistory from './components/ChatHistory.vue'
 import ReplyPanel from './components/ReplyPanel.vue'
@@ -159,6 +152,108 @@ function persistSession(id) {
     // 隐私模式下忽略
   }
 }
+
+/* --------------------------------------------------------------- 播放器 */
+// 音频元素固定挂在页面根节点，不随抽屉开合卸载，回答生成后无论抽屉开没开都能自动播放。
+const audioEl = ref(null)
+const audioPlaying = ref(false)
+const audioTime = ref(0)
+const audioDuration = ref(0)
+const audioBlocked = ref(false)
+
+const audioProgress = computed(() => {
+  if (!audioDuration.value || !Number.isFinite(audioDuration.value)) return 0
+  return Math.min(100, Math.max(0, (audioTime.value / audioDuration.value) * 100))
+})
+
+function formatClock(seconds) {
+  const total = Math.max(0, Math.round(seconds || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+async function attemptPlay() {
+  const element = audioEl.value
+  if (!element || !replyAudio.value) return
+  try {
+    await element.play()
+    audioBlocked.value = false
+  } catch (error) {
+    if (error?.name === 'NotAllowedError') {
+      audioBlocked.value = true
+      pushToast('浏览器拦截了自动播放，点一下播放条上的播放键即可听到回答。', { type: 'warn' })
+    } else {
+      pushToast('语音播放失败，可以点击重新播放。', { type: 'error' })
+    }
+  }
+}
+
+function togglePlay() {
+  const element = audioEl.value
+  if (!element || !replyAudio.value) return
+  if (audioPlaying.value) {
+    element.pause()
+    return
+  }
+  element.play().catch(() => {
+    pushToast('语音播放失败，可以点击消息里的「重播语音」重试。', { type: 'error' })
+  })
+}
+
+function seekTo(seconds) {
+  const element = audioEl.value
+  if (!element || !Number.isFinite(element.duration)) return
+  element.currentTime = Math.min(element.duration, Math.max(0, seconds))
+  audioTime.value = element.currentTime
+}
+
+function seekRatio(ratio) {
+  const element = audioEl.value
+  if (!element || !Number.isFinite(element.duration)) return
+  seekTo(ratio * element.duration)
+}
+
+function onAudioPlay() {
+  audioPlaying.value = true
+  setStatus('playing', '正在播放语音', '')
+}
+
+function onAudioPause() {
+  audioPlaying.value = false
+}
+
+function onAudioEnded() {
+  audioPlaying.value = false
+  audioTime.value = audioDuration.value
+  setStatus('idle', '准备就绪', '')
+}
+
+function onAudioTimeUpdate() {
+  const element = audioEl.value
+  if (element) audioTime.value = element.currentTime
+}
+
+function onAudioLoaded() {
+  const element = audioEl.value
+  if (element && Number.isFinite(element.duration)) audioDuration.value = element.duration
+}
+
+function onAudioError() {
+  audioPlaying.value = false
+  pushToast('语音加载失败，可以点击消息里的「重播语音」重试。', { type: 'error' })
+}
+
+watch(replyAudio, async (url) => {
+  audioPlaying.value = false
+  audioTime.value = 0
+  audioDuration.value = 0
+  audioBlocked.value = false
+  if (!url) return
+  await nextTick()
+  const element = audioEl.value
+  if (!element) return
+  element.load()
+  if (autoPlayReply.value) await attemptPlay()
+})
 
 /* --------------------------------------------------------------- 服务状态 */
 async function refreshHealth() {
@@ -404,13 +499,12 @@ async function retryLast(kind = 'text') {
   }
 }
 
-/* --------------------------------------------------------------- 播放控制 */
+/* --------------------------------------------------------------- 消息操作 */
 function replayMessage(message) {
   if (!message?.audio_url) return
   const url = message.audio_url
   autoPlayReply.value = true
   if (replyAudio.value === url) {
-    // 同一地址重复点击也要重新播放：先清空再赋值，触发 ReplyPanel 的 watch
     replyAudio.value = ''
     nextTick(() => {
       replyAudio.value = url
@@ -419,22 +513,6 @@ function replayMessage(message) {
     replyAudio.value = url
   }
   setStatus('playing', '正在播放语音', '')
-}
-
-function onReplyPlaying() {
-  setStatus('playing', '正在播放语音', '')
-}
-
-function onReplyEnded() {
-  setStatus('idle', '准备就绪', '')
-}
-
-function onReplyBlocked() {
-  pushToast('浏览器拦截了自动播放，可点击右上角「设置」里的播放按钮试听。', { type: 'warn' })
-}
-
-function onReplyError() {
-  pushToast('语音播放失败，可以点击重新播放或重试本次对话。', { type: 'error' })
 }
 
 /* --------------------------------------------------------------- 设置 */
@@ -500,20 +578,13 @@ onBeforeUnmount(() => {
         <h1 class="page-title">智能语音问答助手</h1>
         <span v-if="versionLabel" class="version-badge">{{ versionLabel }}</span>
       </div>
-      <button class="settings-btn" type="button" @click="drawerOpen = true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-        </svg>
-        设置
-      </button>
     </header>
 
     <p class="page-subtitle">
       输入文字或点击麦克风提问，服务端完成语音识别 → 大模型问答 → 语音合成，回答逐字流式输出，语音来自本地部署的独立问答服务。
     </p>
 
-    <div class="layout single">
+    <div class="layout">
       <div class="main-column">
         <ChatHistory
           :messages="messages"
@@ -522,6 +593,36 @@ onBeforeUnmount(() => {
           @new="startNewSession"
           @replay="replayMessage"
         />
+
+        <!-- 常驻播放条：抽屉关着也能听、能暂停、能拖动 -->
+        <section v-if="replyAudio" class="panel mini-player" aria-label="语音播放">
+          <button class="mini-play" type="button" :aria-label="audioPlaying ? '暂停' : '播放'" @click="togglePlay">
+            <svg v-if="!audioPlaying" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="5" width="3.5" height="14" rx="1.2" />
+              <rect x="13.5" y="5" width="3.5" height="14" rx="1.2" />
+            </svg>
+          </button>
+          <input
+            class="mini-range"
+            type="range"
+            min="0"
+            :max="audioDuration || 0"
+            step="0.05"
+            :value="audioTime"
+            :disabled="!audioDuration"
+            aria-label="播放进度"
+            @input="seekTo(Number($event.target.value))"
+          />
+          <span class="mini-time">{{ formatClock(audioTime) }} / {{ formatClock(audioDuration) }}</span>
+          <a class="icon-btn mini-download" :href="replyAudio" download title="下载语音">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" />
+            </svg>
+          </a>
+        </section>
 
         <form class="panel composer" @submit.prevent="sendText">
           <div class="composer-input">
@@ -588,106 +689,110 @@ onBeforeUnmount(() => {
 
         <StatusBar :status="status" :timings="lastTimings" :health="health" />
       </div>
-    </div>
 
-    <TransitionRoot appear :show="drawerOpen" as="template">
-      <Dialog as="div" class="drawer-root" @close="drawerOpen = false">
-        <TransitionChild
-          as="template"
-          enter="drawer-fade-enter"
-          enter-from="drawer-fade-from"
-          enter-to="drawer-fade-to"
-          leave="drawer-fade-leave"
-          leave-from="drawer-fade-to"
-          leave-to="drawer-fade-from"
+      <!-- 右侧可展开/收起的抽屉：始终占一条窄边，展开后挤压主区，不遮挡、不需要关闭按钮 -->
+      <aside class="drawer" :class="{ open: drawerOpen }" aria-label="语音与连接设置">
+        <button
+          class="drawer-rail"
+          type="button"
+          :aria-expanded="drawerOpen"
+          :title="drawerOpen ? '收起设置面板' : '展开设置面板'"
+          @click="drawerOpen = !drawerOpen"
         >
-          <div class="drawer-overlay" aria-hidden="true" />
-        </TransitionChild>
+          <svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          <span class="rail-label">语音与设置</span>
+        </button>
 
-        <div class="drawer-viewport">
-          <TransitionChild
-            as="template"
-            enter="drawer-slide-enter"
-            enter-from="drawer-slide-from"
-            enter-to="drawer-slide-to"
-            leave="drawer-slide-leave"
-            leave-from="drawer-slide-to"
-            leave-to="drawer-slide-from"
-          >
-            <DialogPanel class="drawer-panel">
-              <header class="drawer-header">
-                <DialogTitle class="drawer-title">语音与连接设置</DialogTitle>
-                <button class="icon-btn" type="button" aria-label="关闭设置" @click="drawerOpen = false">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6 6 18" />
+        <div v-show="drawerOpen" class="drawer-panel">
+          <header class="drawer-header">
+            <div>
+              <h2 class="drawer-title">语音与连接设置</h2>
+              <p class="drawer-subtitle">回答语音、服务状态与麦克风</p>
+            </div>
+            <button class="icon-btn" type="button" aria-label="收起设置面板" @click="drawerOpen = false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </header>
+
+          <div class="drawer-body">
+            <ReplyPanel
+              :audio-url="replyAudio"
+              :playing="audioPlaying"
+              :current-time="audioTime"
+              :duration="audioDuration"
+              @toggle="togglePlay"
+              @seek="seekRatio"
+            />
+
+            <section class="panel settings-panel">
+              <header class="panel-header">
+                <span class="panel-tag">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14M12 5v14" />
                   </svg>
-                </button>
+                  连接与设置
+                </span>
+                <button class="ghost-btn" type="button" :disabled="busy" @click="refreshHealth">重新检测</button>
               </header>
 
-              <div class="drawer-body">
-                <ReplyPanel
-                  :audio-url="replyAudio"
-                  :autoplay="autoPlayReply"
-                  @playing="onReplyPlaying"
-                  @blocked="onReplyBlocked"
-                  @ended="onReplyEnded"
-                  @error="onReplyError"
-                />
+              <div class="settings-body">
+                <div class="kv"><span>接口地址</span><span>127.0.0.1:8020</span></div>
+                <div class="kv"><span>语音识别</span><span>{{ asrLabel }}</span></div>
+                <div class="kv"><span>问答模型</span><span>{{ llmLabel }}</span></div>
+                <div class="kv"><span>语音合成</span><span>{{ ttsLabel }}</span></div>
+                <div class="kv">
+                  <span>会话</span>
+                  <span class="kv-actions">
+                    <button class="link-btn" type="button" :disabled="busy" @click="copySessionId">
+                      {{ turns }} 轮 · {{ sessionId.slice(0, 8) }}…
+                    </button>
+                  </span>
+                </div>
 
-                <section class="panel settings-panel">
-                  <header class="panel-header">
-                    <span class="panel-tag">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 12h14M12 5v14" />
-                      </svg>
-                      连接与设置
-                    </span>
-                    <button class="ghost-btn" type="button" :disabled="busy" @click="refreshHealth">重新检测</button>
-                  </header>
+                <label v-if="devices.length" class="field">
+                  <span>麦克风设备</span>
+                  <select :value="selectedDeviceId" :disabled="isRecording" @change="setDevice($event.target.value)">
+                    <option value="">默认设备</option>
+                    <option v-for="device in devices" :key="device.deviceId" :value="device.deviceId">
+                      {{ device.label }}
+                    </option>
+                  </select>
+                </label>
 
-                  <div class="settings-body">
-                    <div class="kv"><span>接口地址</span><span>127.0.0.1:8020</span></div>
-                    <div class="kv"><span>语音识别</span><span>{{ asrLabel }}</span></div>
-                    <div class="kv"><span>问答模型</span><span>{{ llmLabel }}</span></div>
-                    <div class="kv"><span>语音合成</span><span>{{ ttsLabel }}</span></div>
-                    <div class="kv">
-                      <span>会话</span>
-                      <span class="kv-actions">
-                        <button class="link-btn" type="button" :disabled="busy" @click="copySessionId">
-                          {{ turns }} 轮 · {{ sessionId.slice(0, 8) }}…
-                        </button>
-                      </span>
-                    </div>
+                <label class="field">
+                  <span>X-API-Key（服务开启鉴权时填写，留空表示不鉴权）</span>
+                  <span class="field-row">
+                    <input v-model="apiKeyInput" type="password" autocomplete="off" placeholder="留空表示不鉴权" />
+                    <button class="ghost-btn" type="button" @click="applyApiKey">保存</button>
+                  </span>
+                </label>
 
-                    <label v-if="devices.length" class="field">
-                      <span>麦克风设备</span>
-                      <select :value="selectedDeviceId" :disabled="isRecording" @change="setDevice($event.target.value)">
-                        <option value="">默认设备</option>
-                        <option v-for="device in devices" :key="device.deviceId" :value="device.deviceId">
-                          {{ device.label }}
-                        </option>
-                      </select>
-                    </label>
-
-                    <label class="field">
-                      <span>X-API-Key（服务开启鉴权时填写，留空表示不鉴权）</span>
-                      <span class="field-row">
-                        <input v-model="apiKeyInput" type="password" autocomplete="off" placeholder="留空表示不鉴权" />
-                        <button class="ghost-btn" type="button" @click="applyApiKey">保存</button>
-                      </span>
-                    </label>
-
-                    <p class="settings-note">
-                      页面通过 Vite 代理访问 <code>/api</code> 与 <code>/media</code>；服务需先启动，否则会提示“服务未连接”。
-                    </p>
-                  </div>
-                </section>
+                <p class="settings-note">
+                  页面通过 Vite 代理访问 <code>/api</code> 与 <code>/media</code>；服务需先启动，否则会提示“服务未连接”。
+                </p>
               </div>
-            </DialogPanel>
-          </TransitionChild>
+            </section>
+          </div>
         </div>
-      </Dialog>
-    </TransitionRoot>
+      </aside>
+    </div>
+
+    <audio
+      ref="audioEl"
+      class="reply-audio"
+      :src="replyAudio || undefined"
+      preload="auto"
+      @play="onAudioPlay"
+      @pause="onAudioPause"
+      @ended="onAudioEnded"
+      @timeupdate="onAudioTimeUpdate"
+      @loadedmetadata="onAudioLoaded"
+      @error="onAudioError"
+    ></audio>
 
     <div class="toast-stack">
       <TransitionGroup name="toast">
@@ -704,84 +809,104 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.single {
-  grid-template-columns: minmax(0, 1fr);
+.layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
 }
 
-.settings-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  height: 36px;
-  padding: 0 13px;
+.main-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ 右侧抽屉 */
+.drawer {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  align-self: flex-start;
+  height: calc(100vh - 32px);
+  max-height: 860px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--card);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
   box-shadow: var(--shadow-card);
-  transition: border-color 0.15s ease, color 0.15s ease;
+  overflow: hidden;
+  transition: width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+  width: 46px;
 }
 
-.settings-btn:hover {
-  border-color: #cfc8ff;
+.drawer.open {
+  width: min(400px, 40vw);
+}
+
+.drawer-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 46px;
+  padding: 16px 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--card-soft);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.drawer-rail:hover {
   color: var(--primary-dark);
 }
 
-.settings-btn svg {
-  width: 15px;
-  height: 15px;
+.rail-chevron {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.28s ease;
 }
 
-.drawer-root {
-  position: relative;
-  z-index: 50;
+.drawer.open .rail-chevron {
+  transform: rotate(180deg);
 }
 
-.drawer-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(24, 28, 40, 0.34);
-  backdrop-filter: blur(1.5px);
-}
-
-.drawer-viewport {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  justify-content: flex-end;
-  pointer-events: none;
+.rail-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.18em;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .drawer-panel {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  width: min(400px, 92vw);
-  height: 100%;
-  background: var(--bg);
-  border-left: 1px solid var(--line);
-  box-shadow: -12px 0 32px rgba(24, 28, 40, 0.12);
-  pointer-events: auto;
-  outline: none;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .drawer-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 16px 16px 12px;
   border-bottom: 1px solid var(--line);
-  background: var(--card);
 }
 
 .drawer-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
+}
+
+.drawer-subtitle {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .drawer-body {
@@ -793,6 +918,63 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+/* 抽屉关着也常驻、可操作的播放条 */
+.mini-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.mini-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(108, 92, 231, 0.26);
+}
+
+.mini-play svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mini-range {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.mini-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-download {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.mini-download svg {
+  width: 17px;
+  height: 17px;
+}
+
+.reply-audio {
+  display: none;
+}
+
 .send-btn.stop {
   background: #3b4252;
   box-shadow: 0 4px 12px rgba(59, 66, 82, 0.26);
@@ -800,5 +982,35 @@ onBeforeUnmount(() => {
 
 .send-btn.stop:hover {
   background: #2b303c;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .drawer {
+    position: static;
+    width: 100% !important;
+    height: auto;
+    max-height: none;
+    flex-direction: column;
+  }
+
+  .drawer-rail {
+    flex-direction: row;
+    width: 100%;
+    padding: 10px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rail-label {
+    writing-mode: horizontal-tb;
+  }
+
+  .drawer-panel {
+    width: 100%;
+  }
 }
 </style>
