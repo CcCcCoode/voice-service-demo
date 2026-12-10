@@ -143,7 +143,7 @@ curl.exe -s -X POST "http://127.0.0.1:8010/api/v1/tts" `
   -D - -o tts_test.mp3
 ```
 
-错误：`text` 为空 → 422 `text 不能为空`；合成异常 → 502 `TTS 合成失败: ...`；未生成文件 → 502 `TTS 未生成音频文件`。
+错误：`text` 为空字符串或纯空白 → 422 `text 不能为空`（字段完全缺失时由 FastAPI 返回字段校验错误）；合成异常 → 502 `TTS 合成失败: ...`；未生成文件 → 502 `TTS 未生成音频文件`。
 
 ### 2.4 POST /api/v1/voice/chat —— 端到端模拟（语音输入 → 语音输出）
 
@@ -180,7 +180,7 @@ curl.exe -s -X POST "http://127.0.0.1:8010/api/v1/tts" `
   "ok": true,
   "input": {"audio_duration_s": 5.616},
   "asr": {"text": "开饭时间早上9点至下午5点。", "language": "auto", "latency_ms": 667.0},
-  "reply": {"text": "好的，我在。这是服务器模拟的语音回复。"},
+  "reply": {"text": "你好，语音链路验证成功。"},
   "tts": {"audio_url": "http://127.0.0.1:8010/media/tts-rest-20261204-96c5cd8444.mp3", "format": "mp3", "size_bytes": 28224, "latency_ms": 7123.4},
   "timings": {"asr_ms": 667.0, "tts_ms": 7123.4, "total_ms": 7857.0}
 }
@@ -293,7 +293,7 @@ print(r.headers["x-latency-ms"], r.headers["x-audio-url"])
 
 ## 7. 前端联调说明
 
-前端（`frontend/`）只访问同源地址，由 Vite 把 `/api`、`/media` 代理到本服务：
+前端（`web-client/`）只访问同源地址，由 Vite 把 `/api`、`/media` 代理到本服务：
 
 | 前端请求 | 实际转发 | 用途 |
 | --- | --- | --- |
@@ -301,7 +301,7 @@ print(r.headers["x-latency-ms"], r.headers["x-audio-url"])
 | `POST /api/v1/voice/chat` | 同上 | 上传录音 `file`，返回 ASR 文本、回复文本、TTS 音频 |
 | `GET /media/{filename}` | 同上 | 播放/下载合成音频（响应中的 `audio_url` 会被前端转成相对路径） |
 
-- 代理配置见 `frontend/vite.config.js`；`npm run dev`（5173）与 `npm run preview`（4173）都已配置。
+- 代理配置见 `web-client/vite.config.js`；`npm run dev`（5173，仅绑定 localhost）与 `npm run preview`（4173）都已配置。
 - 服务端已开启 CORS（`allow_origins=["*"]`，仅限本机使用），因此静态页面直接请求 8010 也可用。
 - `voice/chat` 的 `reply` 字段留空时，服务端返回 `你说的是：<识别文本>`；接入 LLM 后修改该处即可变成真实对话。
 

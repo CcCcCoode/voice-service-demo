@@ -32,3 +32,36 @@
 {"ts": "2026-12-09T20:04:40+08:00", "endpoint": "tts", "ok": true, "latency_ms": 2251.8, "detail": {"chars": 43}}
 {"ts": "2026-12-09T20:04:43+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 3404.5, "detail": {"audio_s": 5.62}}
 {"ts": "2026-12-09T20:04:47+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 3470.2, "detail": {"audio_s": 5.62}}
+{"ts": "2026-12-10T19:25:57+08:00", "endpoint": "asr", "ok": true, "latency_ms": 994.1, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:25:58+08:00", "endpoint": "asr", "ok": true, "latency_ms": 929.1, "detail": {"duration_s": 7.18, "chars": 81}}
+{"ts": "2026-12-10T19:25:59+08:00", "endpoint": "asr", "ok": true, "latency_ms": 886.4, "detail": {"duration_s": 7.22, "chars": 35}}
+{"ts": "2026-12-10T19:25:59+08:00", "endpoint": "asr", "ok": true, "latency_ms": 704.5, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:26:00+08:00", "endpoint": "asr", "ok": true, "latency_ms": 710.8, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:26:01+08:00", "endpoint": "asr", "ok": true, "latency_ms": 810.4, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:26:02+08:00", "endpoint": "asr", "ok": true, "latency_ms": 817.9, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:26:03+08:00", "endpoint": "asr", "ok": true, "latency_ms": 797.6, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:26:13+08:00", "endpoint": "tts", "ok": true, "latency_ms": 10435.0, "detail": {"chars": 19}}
+{"ts": "2026-12-10T19:26:22+08:00", "endpoint": "tts", "ok": true, "latency_ms": 9265.9, "detail": {"chars": 16}}
+{"ts": "2026-12-10T19:26:30+08:00", "endpoint": "tts", "ok": true, "latency_ms": 7365.8, "detail": {"chars": 55}}
+{"ts": "2026-12-10T19:26:37+08:00", "endpoint": "tts", "ok": true, "latency_ms": 6999.3, "detail": {"chars": 12}}
+{"ts": "2026-12-10T19:26:44+08:00", "endpoint": "tts", "ok": true, "latency_ms": 7245.4, "detail": {"chars": 43}}
+{"ts": "2026-12-10T19:26:52+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 7907.6, "detail": {"audio_s": 5.62}}
+{"ts": "2026-12-10T19:27:00+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 8095.6, "detail": {"audio_s": 5.62}}
+{"ts": "2026-12-10T19:34:16+08:00", "endpoint": "asr", "ok": true, "latency_ms": 1097.6, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:34:27+08:00", "endpoint": "tts", "ok": true, "latency_ms": 7105.7, "detail": {"chars": 6}}
+{"ts": "2026-12-10T19:34:38+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 7860.3, "detail": {"audio_s": 5.62}}
+{"ts": "2026-12-10T19:44:29+08:00", "endpoint": "asr", "ok": true, "latency_ms": 852.9, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:30+08:00", "endpoint": "asr", "ok": true, "latency_ms": 985.4, "detail": {"duration_s": 7.18, "chars": 81}}
+{"ts": "2026-12-10T19:44:31+08:00", "endpoint": "asr", "ok": true, "latency_ms": 1064.6, "detail": {"duration_s": 7.22, "chars": 35}}
+{"ts": "2026-12-10T19:44:32+08:00", "endpoint": "asr", "ok": true, "latency_ms": 944.6, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:33+08:00", "endpoint": "asr", "ok": true, "latency_ms": 860.1, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:34+08:00", "endpoint": "asr", "ok": true, "latency_ms": 824.1, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:35+08:00", "endpoint": "asr", "ok": true, "latency_ms": 809.8, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:36+08:00", "endpoint": "asr", "ok": true, "latency_ms": 816.4, "detail": {"duration_s": 5.62, "chars": 14}}
+{"ts": "2026-12-10T19:44:44+08:00", "endpoint": "tts", "ok": true, "latency_ms": 8321.8, "detail": {"chars": 19}}
+{"ts": "2026-12-10T19:44:51+08:00", "endpoint": "tts", "ok": true, "latency_ms": 6889.0, "detail": {"chars": 16}}
+{"ts": "2026-12-10T19:44:59+08:00", "endpoint": "tts", "ok": true, "latency_ms": 7525.5, "detail": {"chars": 55}}
+{"ts": "2026-12-10T19:45:05+08:00", "endpoint": "tts", "ok": true, "latency_ms": 6841.3, "detail": {"chars": 12}}
+{"ts": "2026-12-10T19:45:13+08:00", "endpoint": "tts", "ok": true, "latency_ms": 7238.3, "detail": {"chars": 43}}
+{"ts": "2026-12-10T19:45:21+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 7833.3, "detail": {"audio_s": 5.62}}
+{"ts": "2026-12-10T19:45:29+08:00", "endpoint": "voice_chat", "ok": true, "latency_ms": 7954.4, "detail": {"audio_s": 5.62}}

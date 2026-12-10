@@ -79,6 +79,7 @@
 
 ```json
 {
+  "ok": true,
   "session_id": "3f5b1c0d9e7a4c6ab2d1f0e9a8b7c6d5",
   "answer": {
     "text": "我是小智，部署在服务器上的中文语音助手，可以陪你聊天、回答问题。",
@@ -141,6 +142,7 @@ new Audio(data.audio.url).play();
 
 ```json
 {
+  "ok": true,
   "session_id": "smoke-voice",
   "asr": {
     "text": "开饭时间早上9点至下午5点。",
@@ -206,6 +208,7 @@ print(data["asr"]["text"], "->", data["answer"]["text"])
 
 ```json
 {
+  "ok": true,
   "text": "开饭时间早上9点至下午5点。",
   "language": "zh",
   "emotion": "平静",
@@ -279,6 +282,8 @@ curl -X POST http://127.0.0.1:8020/api/v1/tts \
 
 `status`：`ok`（ASR 就绪）/ `starting`（模型加载中，此时语音接口返回 503）。
 
+> `asr.model_dir` 示例中的路径会随部署机器变化：未设置 `ASR_MODEL_DIR` 时自动探测 `./models/SenseVoiceSmall`，其次探测仓库内 `xiaozhi-esp32-server/main/xiaozhi-server/models/SenseVoiceSmall`。
+
 ---
 
 ## 7. GET /api/v1/metrics —— 运行指标
@@ -339,6 +344,7 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ```json
 {
+  "ok": true,
   "session_id": "demo-001",
   "created_at": "2026-12-07T22:00:23+08:00",
   "updated_at": "2026-12-07T22:00:25+08:00",
@@ -367,16 +373,16 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ---
 
-## 11. 性能参考（本机实测，CPU 8 核 / Windows 11）
+## 11. 性能参考（本机实测，CPU / Windows 11，2026-12-10）
 
 | 环节 | 耗时 | 说明 |
 | --- | --- | --- |
-| ASR（SenseVoiceSmall，CPU） | 0.8 ~ 1.1s | 4s 音频，RTF≈0.18 |
-| LLM（DeepSeek `deepseek-flash`） | 2.1 ~ 2.8s | 首 token ~0.6s，回答 ~40 字 |
-| TTS（Edge TTS 在线） | 2.2 ~ 6.5s | 受网络影响，波动最大 |
-| 语音问答端到端 | 5.5 ~ 10.5s | ASR+LLM+TTS 串行 |
-| 文本问答（不合成） | 2.1 ~ 2.9s | 仅 LLM |
-| 服务冷启动 | 17 ~ 20s | 主要花在 import funasr/torch；`ASR_WARMUP=false` 可提前提供服务 |
+| ASR（SenseVoiceSmall，CPU） | 0.8 ~ 1.0s | 5.6s 音频，RTF≈0.18 |
+| LLM（DeepSeek `deepseek-flash`） | 5.5 ~ 6.5s | 回答约 40 字，受网络与限流影响波动 |
+| TTS（Edge TTS 在线） | 7 ~ 12s | 受跨境网络影响，波动最大 |
+| 语音问答端到端 | 约 14s | ASR+LLM+TTS 串行 |
+| 文本问答（不合成） | 5.5 ~ 6.5s | 仅 LLM |
+| 服务冷启动 | 约 17.6s | 主要花在 import funasr/torch 与加载模型；`ASR_WARMUP=false` 可提前提供服务 |
 
 优化建议：TTS 波动较大时可换更低延迟的在线音色或本地 TTS；对话场景可对固定话术做音频缓存。
 
@@ -392,4 +398,4 @@ curl http://127.0.0.1:8020/api/v1/info
 5) GET  /api/v1/health                                              → 就绪状态
 ```
 
-Postman 集合见 `postman/小智语音问答服务.postman_collection.json`（导入后设置 `baseUrl` 变量即可运行）。
+Postman 集合见 `postman/voice-qa-service.postman_collection.json`（导入后设置 `baseUrl` 变量即可运行）。

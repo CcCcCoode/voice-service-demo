@@ -27,7 +27,7 @@
 ## 快速开始（3 步）
 
 ```powershell
-# 1. 安装依赖（建议独立虚拟环境）
+# 1. 安装依赖（建议单独虚拟环境；请使用 Python 3.10 / 3.11，torch 对更高版本支持有限）
 python -m venv .venv
 .venv\Scripts\pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
 .venv\Scripts\pip install -r requirements.txt
@@ -38,6 +38,8 @@ copy .env.example .env
 # 3. 启动
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
+
+> 已经在本仓库里（`xiaozhi-esp32-server\.venv` 已包含全部依赖）时，可跳过第 1 步，`start.ps1` 会自动优先使用该虚拟环境。
 
 > `scripts\*.ps1` 保存为 **UTF-8 with BOM**：Windows PowerShell 5.1 对无 BOM 的中文脚本会按 GBK 解析并报“字符串缺少终止符”。用编辑器修改后请保留该编码（或用 PowerShell 7 的 `pwsh` 运行）。
 
@@ -50,8 +52,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ![网页 Demo](docs/screenshots/demo_page.png)
 
 ```powershell
-# 端到端自检（服务启动后另开一个终端）
-.venv\Scripts\python scripts\smoke_test.py --audio test.mp3
+# 端到端自检（服务启动后另开一个终端；在仓库内执行时用仓库虚拟环境）
+..\..\xiaozhi-esp32-server\.venv\Scripts\python.exe scripts\smoke_test.py --audio "<音频文件路径>"
+# 独立部署（按上面 3 步自建 .venv）时用：.venv\Scripts\python.exe scripts\smoke_test.py --audio "<音频文件路径>"
 ```
 
 > 只想要文本问答？不装 `funasr/torch` 也能启动，`/api/v1/ask` 与 `/api/v1/tts` 可正常使用，语音相关接口会返回明确的 `ASR_NOT_READY` 提示。
@@ -104,14 +107,15 @@ services/voice-qa-service/
 
 ## 验证结果
 
-本机（Windows 11 / CPU）实测 `scripts/smoke_test.py`：**14/14 通过**。
+本机（Windows 11 / CPU）实测 `scripts/smoke_test.py`：**14/14 通过**（2026-12-10）。
 
 | 场景 | 实测耗时 |
 | --- | --- |
-| 文本问答（DeepSeek） | 2.1 ~ 2.9s |
-| ASR（4s 音频） | 0.8 ~ 1.1s |
-| TTS（一句 12 字） | 2.2 ~ 6.5s |
-| 语音问答端到端 | 5.5 ~ 10.5s |
+| 文本问答（DeepSeek） | 5.5 ~ 6.5s |
+| ASR（5.6s 音频） | 0.8 ~ 1.0s |
+| TTS（一句 12 字） | 7 ~ 12s（Edge TTS 在线合成，受跨境网络影响） |
+| 语音问答端到端 | 约 14s |
+| 服务冷启动（加载 SenseVoiceSmall） | 约 17.6s |
 
 ## 许可
 

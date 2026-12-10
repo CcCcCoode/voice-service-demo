@@ -133,12 +133,14 @@ cd .\services/voice-dialog-service
 ### 2. 启动前端页面
 
 ```powershell
-cd frontend
-npm install
-npm run dev     # http://localhost:5173
-npm run build   # 生产构建，产物在 frontend/dist
+cd web-client
+npm install         # 首次运行需要
+npm run dev         # 打开 http://localhost:5173
+npm run build       # 生产构建，产物在 web-client/dist
 ```
 
+> Vite 开发服务器默认只绑定 `localhost`（IPv6 `::1`），请用 `http://localhost:5173` 访问；写成 `127.0.0.1:5173` 可能连不上。
+>
 > 麦克风只在 `localhost / 127.0.0.1 / HTTPS` 等安全上下文可用。页面上的识别、回复与语音全部来自本地部署的服务：Vite 开发服务器把 `/api` 与 `/media` 代理到 `http://127.0.0.1:8010`，因此必须先启动第 1 步的 REST 服务，否则页面会提示“语音服务未连接”。
 
 ### 3. 验证接口
@@ -156,11 +158,12 @@ npm run build   # 生产构建，产物在 frontend/dist
 ![系统结构](services/voice-qa-service/docs/screenshots/architecture.png)
 
 ```powershell
+# 终端 A：启动服务（前台运行、占用当前窗口；Ctrl+C 或 stop.ps1 停止）
 cd services\voice-qa-service
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1      # 默认 http://127.0.0.1:8020
-powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1       # 停止
 
-# 端到端自检（服务启动后另开终端）
+# 终端 B：自检与停止
+powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1
 ..\..\xiaozhi-esp32-server\.venv\Scripts\python.exe .\scripts\smoke_test.py --audio "<音频路径>"
 ```
 
@@ -175,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1       # 停止
 | 网页 Demo | `GET /` | 浏览器直接打字/录音验证 |
 | Swagger | `GET /docs` | 在线调试全部接口 |
 
-本机实测 `smoke_test.py` **14/14 通过**：文本问答 2.1~2.9s、ASR 0.8~1.1s、TTS 2.2~6.5s、语音问答端到端 5.5~10.5s、冷启动 17~20s。
+本机实测 `smoke_test.py` **14/14 通过**（2026-12-10，Windows 11 / CPU）：文本问答 5.5~6.5s、ASR 0.8~1.0s、TTS 7~12s、语音问答端到端 14s 左右、冷启动约 17.6s。耗时受跨境网络影响会有波动，TTS 延迟主要来自 Edge TTS 在线合成。
 
 相关文档：[services/voice-qa-service/README.md](services/voice-qa-service/README.md)、[接口文档](services/voice-qa-service/docs/api-reference.md)、[部署指南](services/voice-qa-service/docs/deployment.md)、[Postman 集合](services/voice-qa-service/postman)。
 
@@ -205,12 +208,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1       # 停止
 
 ## 已知限制
 
-- 原项目 LLM（ChatGLMLLM）未配置智谱 API Key，启动日志有非致命告警；`services/voice-dialog-service` 的 `voice/chat` 回复文本仍为服务端回显（`你说的是：<识别文本>`）。**真实大模型问答已在 `services/voice-qa-service` 中实现**（`/api/v1/ask`，默认 DeepSeek，无 key 时规则引擎兜底）。
-- `services/voice-qa-service` 的 ASR 为全局锁串行推理（单句约 1s），高并发需多实例 + 负载均衡；EdgeTTS 走外网，跨境约 2~7s。
+- 原项目 LLM（ChatGLMLLM）未配置智谱 API Key，启动日志有非致命告警（不影响 REST / 语音问答服务）；`services/voice-dialog-service` 的 `voice/chat` 回复文本仍为服务端回显（`你说的是：<识别文本>`）。**真实大模型问答已在 `services/voice-qa-service` 中实现**（`/api/v1/ask`，默认 DeepSeek，无 key 时规则引擎兜底）。
+- `services/voice-qa-service` 的 ASR 为全局锁串行推理（单句约 1s），高并发需多实例 + 负载均衡；EdgeTTS 走外网，跨境约 7~12s。
 - 前端没有离线 Mock：REST 服务（8010）未启动时页面只能提示连接失败，无法演示。需要演示时先执行 `start_services.ps1`。
 - 页面通过 Vite 代理访问接口；若直接部署 `web-client/dist`，需用 Nginx 把 `/api`、`/media` 反代到 8010（`vite.config.js` 中已配置 preview 代理，`npm run preview` 可直接用）。
 - 原项目完整语音对话链路（VAD 断句、流式 ASR/LLM/TTS、实时打断）需真实 WebSocket 客户端持续推流，目前只验证了 hello 握手与独立 REST 接口。
-- EdgeTTS 走 Microsoft 在线服务，本机约 7s/次（跨境网络延迟）；ASR 为 CPU 推理（约 0.85s / 5.6s 音频）。
+- ASR 为 CPU 推理（约 0.85s / 5.6s 音频）；TTS 依赖 Microsoft 在线服务，跨境网络波动大时会超过 10s。
 - REST 服务无鉴权，仅监听 `127.0.0.1`。
 
 ## 部署复现（更换机器时参考）

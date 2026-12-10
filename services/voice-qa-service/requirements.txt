@@ -1,11 +1,13 @@
-# 小智语音问答服务运行依赖
+# 小智语音问答服务运行依赖（Python 3.10 / 3.11 验证通过）
 # 安装：python -m pip install -r requirements.txt
 # 若只跑文本问答，可先不装 funasr/torch，服务会在缺少依赖时给出 ASR_NOT_READY 提示。
 # PyTorch 建议按官方方式装 CPU 版：
 #   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
 
 fastapi>=0.110,<1.0
-uvicorn[standard]>=0.29,<1.0
+# 不装 [standard] 扩展：部分镜像源缺少 httptools/uvloop 的可用 wheel 会导致安装失败，
+# 基础版 uvicorn 已足够（scripts/start.ps1 用 `python -m uvicorn` 启动）。
+uvicorn>=0.29,<1.0
 python-multipart>=0.0.9
 httpx>=0.27,<1.0
 pydantic>=2.6,<3.0

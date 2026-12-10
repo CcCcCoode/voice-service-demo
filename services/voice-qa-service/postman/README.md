@@ -2,8 +2,8 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `小智语音问答服务.postman_collection.json` | 全部接口 + 断言脚本，按“问答 / 原子能力 / 会话 / 系统”分组 |
-| `小智语音问答服务.postman_environment.json` | 环境变量：`baseUrl`、`apiKey`、`sessionId` |
+| `voice-qa-service.postman_collection.json` | 全部接口 + 断言脚本，按“问答 / 原子能力 / 会话 / 系统”分组 |
+| `voice-qa-service.postman_environment.json` | 环境变量：`baseUrl`、`apiKey`、`sessionId` |
 
 ## 导入
 

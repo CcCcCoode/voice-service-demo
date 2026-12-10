@@ -5,7 +5,7 @@
 - 服务名称：小智语音问答服务
 - 版本：v1.0.0
 - 默认地址：`http://127.0.0.1:8020`
-- 技术栈：Python 3.10+ / FastAPI / Uvicorn / FunASR / Edge TTS / ffmpeg
+- 技术栈：Python 3.10 / 3.11（已验证）/ FastAPI / Uvicorn / FunASR / Edge TTS / ffmpeg
 
 ---
 
@@ -75,7 +75,7 @@ pip install -r requirements.txt
 只部署文本问答时，可只安装：
 
 ```powershell
-pip install fastapi uvicorn[standard] python-multipart httpx edge-tts
+pip install fastapi uvicorn python-multipart httpx edge-tts pydantic
 ```
 
 ### 3.4 准备 SenseVoiceSmall 模型（ASR 必填）
@@ -132,12 +132,13 @@ copy .env.example .env
 | `MAX_UPLOAD_MB` | `25` | 上传音频大小上限 |
 | `ASR_MODEL_DIR` | 自动探测 | SenseVoiceSmall 目录 |
 | `ASR_LANGUAGE` | `auto` | 默认识别语种 |
-| `ASR_WARMUP` | `true` | 启动时预加载模型（启动慢约 3s，首个语音请求更快） |
+| `ASR_WARMUP` | `true` | 启动时预加载模型（含模型加载，冷启动约 17.6s；首个语音请求更快） |
 | `FFMPEG_BIN` | 自动探测 | ffmpeg 可执行文件路径 |
 | `TTS_VOICE` | `zh-CN-XiaoxiaoNeural` | 默认音色 |
 | `TTS_RATE` | `0` | 语速百分比，-100 ~ +100 |
 | `TTS_VOLUME` | `0` | 音量百分比，-100 ~ +100 |
 | `TTS_TIMEOUT_S` | `60` | 单次合成超时 |
+| `TTS_SPEAK_MAX_CHARS` | `300` | 回复超过该字数时只播报前 N 字 |
 | `LLM_PROVIDER` | `auto` | `auto` / `openai` / `ollama` / `rule` |
 | `LLM_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容端点 |
 | `LLM_API_KEY` | 空 | 为空时自动走规则引擎（`degraded=true`） |
