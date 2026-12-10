@@ -11,9 +11,27 @@
 
 ## 1. 系统结构图
 
-![系统结构](screenshots/architecture.png)
+```mermaid
+flowchart LR
+    U["web-client / Postman / 业务系统"] --> R["REST 层<br/>/ask /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
+    subgraph svc["voice-qa-service · FastAPI · :8020"]
+        R
+        D["会话管理<br/>TTL 1800s · 8 轮上下文"]
+        P["LLM Provider<br/>OpenAI 兼容 + 规则兜底"]
+        A1["ASR 适配<br/>ffmpeg → 16k PCM → FunASR"]
+        T1["TTS 适配<br/>Edge TTS → mp3"]
+    end
+    R --> D
+    R --> P
+    R --> A1
+    R --> T1
+    P --> M["大模型 API（DeepSeek 等）"]
+    A1 --> MD["SenseVoiceSmall model.pt"]
+    A1 --> FF["ffmpeg"]
+    T1 --> ET["Edge TTS（在线）"]
+```
 
-> 矢量版：[architecture.svg](architecture.svg)
+> 矢量源文件：[architecture.svg](architecture.svg)
 
 请求链路（语音问答）：
 
@@ -271,15 +289,17 @@ curl http://127.0.0.1:8020/api/v1/health
 
 关注三个字段：`asr.ready=true`、`llm.api_key_configured`、`ffmpeg=true`。
 
-### 6.2 网页 Demo
+### 6.2 前端页面（web-client）
 
-浏览器打开 <http://127.0.0.1:8020/>：
+本服务只提供 REST 接口，浏览器界面在仓库根目录 `web-client/`：
 
-1. 右上角显示“服务正常”；
-2. 输入问题点发送，会返回文字 + 可播放语音；
-3. 点 🎤 录音，再点一次结束，自动走语音问答链路。
+```powershell
+cd web-client
+npm install
+npm run dev        # http://localhost:5173
+```
 
-![网页 Demo](screenshots/demo_page.png)
+页面会把 `/api`、`/media` 代理到 `http://127.0.0.1:8020`。打开后：右上角显示“服务正常”；输入问题回车即可得到回答+语音；按住麦克风说话、松开自动走语音问答链路。
 
 ### 6.3 端到端脚本
 
@@ -347,7 +367,7 @@ Windows PowerShell 5.1 读取**无 BOM 的 UTF-8** 脚本时，会按系统代�
 
 - [x] 独立服务源码（`app/` 全部模块，无原项目 import）
 - [x] 统一 REST API（文本问答 / 语音问答 / ASR / TTS / 会话 / 健康 / 指标）
-- [x] 内置网页 Demo（`web/index.html`）
+- [x] 浏览器前端（仓库根目录 `web-client/`，Vue 3 + Vite，独立于本服务部署）
 - [x] 接口文档（本目录 `api-reference.md` + Swagger `/docs`）
 - [x] Postman 集合与环境（`postman/`）
 - [x] 部署指南（本文档，含系统结构图）

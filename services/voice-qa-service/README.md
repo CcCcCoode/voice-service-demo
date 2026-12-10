@@ -15,14 +15,37 @@
 | 会话管理 | `GET/DELETE /api/v1/sessions/{id}` | 多轮上下文，30 分钟 TTL |
 | 健康检查 | `GET /api/v1/health` | ASR/LLM/TTS/ffmpeg 就绪状态 |
 | 运行指标 | `GET /api/v1/metrics` | 调用次数、成功率、P50/P95 |
-| 网页 Demo | `GET /` | 浏览器里直接打字/说话验证 |
+| 服务信息 | `GET /api/v1/info` | 版本、模型、已注册路由 |
 | 接口文档 | `GET /docs` | Swagger UI（含全部示例） |
+
+> 浏览器界面在仓库根目录 `web-client/`（Vue 3），本服务只提供 REST 接口。
 
 ## 系统结构
 
-![系统结构图](docs/screenshots/architecture.png)
+```mermaid
+flowchart LR
+    subgraph svc["voice-qa-service · FastAPI · :8020"]
+        R["REST 层<br/>/ask /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
+        D["会话管理<br/>TTL 1800s · 8 轮上下文"]
+        P["LLM Provider<br/>OpenAI 兼容 + 规则兜底"]
+        A1["ASR 适配<br/>ffmpeg → 16k PCM → FunASR"]
+        T1["TTS 适配<br/>Edge TTS → mp3"]
+    end
+    subgraph ext["外部依赖"]
+        M["大模型 API（DeepSeek 等）"]
+        ET["Edge TTS（在线）"]
+        MD["SenseVoiceSmall model.pt"]
+        FF["ffmpeg"]
+    end
+    U["web-client / Postman / 业务系统"] --> R
+    R --> D
+    R --> P --> M
+    R --> A1 --> MD
+    A1 --> FF
+    R --> T1 --> ET
+```
 
-> 矢量版（可放大查看细节）：[docs/architecture.svg](docs/architecture.svg)
+> 矢量源文件（可放大查看细节）：[docs/architecture.svg](docs/architecture.svg)
 
 ## 快速开始（3 步）
 
@@ -43,13 +66,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 > `scripts\*.ps1` 保存为 **UTF-8 with BOM**：Windows PowerShell 5.1 对无 BOM 的中文脚本会按 GBK 解析并报“字符串缺少终止符”。用编辑器修改后请保留该编码（或用 PowerShell 7 的 `pwsh` 运行）。
 
-启动后打开 <http://127.0.0.1:8020/> 使用网页 Demo，或访问 <http://127.0.0.1:8020/docs> 查看接口文档。
-
-### 网页 Demo
-
-不装任何前端依赖，启动服务后直接访问根路径即可：左侧打字或点 🎤 说话，右侧实时显示 ASR / LLM / TTS / ffmpeg 状态，每条回复下方标注各环节耗时。
-
-![网页 Demo](docs/screenshots/demo_page.png)
+启动后访问 <http://127.0.0.1:8020/docs> 查看接口文档；浏览器界面在仓库根目录 `web-client/`，`npm run dev` 后打开 <http://localhost:5173>。
 
 ```powershell
 # 端到端自检（服务启动后另开一个终端；在仓库内执行时用仓库虚拟环境）
@@ -75,9 +92,8 @@ services/voice-qa-service/
 │     ├─ llm.py            # OpenAI 兼容协议 + 规则兜底
 │     ├─ dialogue.py       # 会话、多轮上下文、口语化裁剪
 │     └─ audio.py          # ffmpeg 解码
-├─ web/index.html          # 内置网页 Demo（录音/播放/延迟展示）
 ├─ scripts/                # start.ps1 / stop.ps1 / smoke_test.py
-├─ docs/                   # 接口文档、部署指南、架构图（SVG + PNG 截图）
+├─ docs/                   # 接口文档、部署指南、系统结构图（architecture.svg）
 ├─ postman/                # Postman Collection + Environment
 ├─ data/                   # 运行产物（日志、指标、音频，已 gitignore）
 ├─ .env.example            # 配置模板
@@ -90,7 +106,7 @@ services/voice-qa-service/
 | --- | --- |
 | [docs/deployment.md](docs/deployment.md) | 环境要求、安装、配置项全表、启动方式、反向代理、FAQ |
 | [docs/api-reference.md](docs/api-reference.md) | 每个接口的参数、响应、示例、错误码、性能实测 |
-| [docs/architecture.svg](docs/architecture.svg) | 系统结构图（可缩放矢量图）；PNG 预览见 [docs/screenshots/architecture.png](docs/screenshots/architecture.png) |
+| [docs/architecture.svg](docs/architecture.svg) | 系统结构图源文件（可缩放矢量图，README 中另有 Mermaid 版） |
 | `GET /docs` | Swagger 在线调试 |
 | [postman/](postman) | Postman 集合与环境变量 |
 
