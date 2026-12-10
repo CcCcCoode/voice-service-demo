@@ -7,9 +7,54 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
 })
 
-defineEmits(['new', 'replay'])
+const emit = defineEmits(['new', 'replay', 'notice'])
 
 const listRef = ref(null)
+const voiceAudio = ref(null)
+const voiceSrc = ref('')
+const playingVoiceId = ref('')
+
+function formatDuration(ms) {
+  const seconds = Math.max(1, Math.round((Number(ms) || 0) / 1000))
+  return `${seconds}″`
+}
+
+function onVoiceEnded() {
+  playingVoiceId.value = ''
+}
+
+function onVoicePause() {
+  playingVoiceId.value = ''
+}
+
+function onVoiceError() {
+  playingVoiceId.value = ''
+  emit('notice', '录音回放失败，可能已被浏览器释放，重新录一次即可。')
+}
+
+async function toggleVoice(message) {
+  const url = message.audio_url
+  if (!url) return
+  const element = voiceAudio.value
+  if (!element) return
+  if (playingVoiceId.value === message.id && !element.paused) {
+    element.pause()
+    return
+  }
+  if (voiceSrc.value !== url) {
+    voiceSrc.value = url
+    await nextTick()
+    element.load()
+  }
+  if (element.ended) element.currentTime = 0
+  playingVoiceId.value = message.id
+  try {
+    await element.play()
+  } catch {
+    playingVoiceId.value = ''
+    emit('notice', '浏览器拦截了录音回放，请再点一次播放。')
+  }
+}
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -77,11 +122,37 @@ watch(
       <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
         <div class="avatar">{{ message.role === 'assistant' ? '智' : '我' }}</div>
         <div class="msg-body">
-          <div class="bubble" :class="{ pending: message.pending, streaming: message.streaming }">
+          <!-- 语音提问：原声气泡，点一下就能听到自己刚才说的话 -->
+          <div
+            v-if="message.voice && message.audio_url"
+            class="bubble voice-bubble"
+            :class="{ playing: playingVoiceId === message.id }"
+          >
+            <button
+              class="voice-play"
+              type="button"
+              :aria-label="playingVoiceId === message.id ? '暂停原声' : '播放原声'"
+              @click="toggleVoice(message)"
+            >
+              <svg v-if="playingVoiceId !== message.id" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="7" y="5" width="3.5" height="14" rx="1.2" />
+                <rect x="13.5" y="5" width="3.5" height="14" rx="1.2" />
+              </svg>
+            </button>
+            <span class="voice-wave" aria-hidden="true">
+              <i v-for="n in 14" :key="n" :style="{ height: `${30 + ((n * 37) % 60)}%` }"></i>
+            </span>
+            <span class="voice-dur">{{ formatDuration(message.duration_ms) }}</span>
+          </div>
+          <div v-else class="bubble" :class="{ pending: message.pending, streaming: message.streaming }">
             <span v-if="message.streaming && !message.text" class="thinking">正在思考…</span>
             <template v-else>{{ message.text }}</template>
             <span v-if="message.streaming" class="caret" aria-hidden="true"></span>
           </div>
+          <p v-if="message.voice && message.text && !message.pending" class="voice-caption">{{ message.text }}</p>
           <div class="msg-meta">
             <span>{{ formatTime(message.created_at) }}</span>
             <span v-if="timingText(message.timings)">{{ timingText(message.timings) }}</span>
@@ -97,6 +168,16 @@ watch(
         </div>
       </div>
     </div>
+
+    <audio
+      ref="voiceAudio"
+      :src="voiceSrc"
+      preload="metadata"
+      class="voice-audio"
+      @ended="onVoiceEnded"
+      @pause="onVoicePause"
+      @error="onVoiceError"
+    ></audio>
   </section>
 </template>
 
@@ -325,6 +406,94 @@ watch(
 
 .link-btn:hover {
   text-decoration: underline;
+}
+
+/* 语音提问气泡：原声可回放 */
+.voice-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+  padding: 8px 14px 8px 8px;
+}
+
+.voice-bubble.playing {
+  box-shadow: 0 0 0 2px rgb(124 106 245 / 22%);
+}
+
+.voice-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+}
+
+.voice-play svg {
+  width: 14px;
+  height: 14px;
+}
+
+.voice-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 22px;
+}
+
+.voice-wave i {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: rgb(89 76 190 / 55%);
+}
+
+.voice-bubble.playing .voice-wave i {
+  animation: voice-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.voice-bubble.playing .voice-wave i:nth-child(2n) {
+  animation-delay: 0.15s;
+}
+
+.voice-bubble.playing .voice-wave i:nth-child(3n) {
+  animation-delay: 0.3s;
+}
+
+@keyframes voice-pulse {
+  from {
+    opacity: 0.45;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.voice-dur {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4c4390;
+}
+
+.voice-caption {
+  max-width: 100%;
+  margin: 4px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+  word-break: break-word;
+}
+
+.voice-audio {
+  display: none;
 }
 
 @media (max-width: 960px) {

@@ -56,6 +56,20 @@ let streamController = null
 const lastRecording = ref(null)
 const lastText = ref('')
 
+// 用户录音的本地 objectURL：只在本页会话内有效，刷新后历史里只保留识别文本。
+const voiceUrls = new Set()
+
+function createVoiceUrl(blob) {
+  const url = URL.createObjectURL(blob)
+  voiceUrls.add(url)
+  return url
+}
+
+function revokeVoiceUrls() {
+  for (const url of voiceUrls) URL.revokeObjectURL(url)
+  voiceUrls.clear()
+}
+
 const recorder = useRecorder({
   maxSeconds: () => MAX_RECORD_SECONDS,
   onAutoStop: (result) => onAutoStopped(result),
@@ -287,6 +301,7 @@ async function loadHistory() {
       list.push(makeMessage('assistant', turn.assistant, { created_at: turn.ts }))
     }
     messages.value = list
+    revokeVoiceUrls()
     const lastAssistant = [...list].reverse().find((message) => message.role === 'assistant')
     lastTimings.value = lastAssistant?.timings || null
   } catch (error) {
@@ -307,6 +322,7 @@ async function startNewSession() {
   }
   persistSession(createId())
   messages.value = []
+  revokeVoiceUrls()
   replyAudio.value = ''
   autoPlayReply.value = false
   lastTimings.value = null
@@ -464,6 +480,9 @@ async function submitRecording(result) {
     patchMessage(placeholder.id, {
       text,
       pending: false,
+      voice: true,
+      audio_url: createVoiceUrl(result.blob),
+      duration_ms: result.durationMs || 0,
       timings: { asr_ms: asr.latencyMs || 0 },
     })
     await runAsk(text, { userMessage: { ...placeholder, text } })
@@ -560,6 +579,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   stopStreaming()
+  revokeVoiceUrls()
   window.removeEventListener('keydown', onGlobalKeyDown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
@@ -592,6 +612,7 @@ onBeforeUnmount(() => {
           :busy="busy"
           @new="startNewSession"
           @replay="replayMessage"
+          @notice="(message) => pushToast(message, { type: 'warn' })"
         />
 
         <!-- 常驻播放条：抽屉关着也能听、能暂停、能拖动 -->
