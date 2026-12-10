@@ -26,6 +26,24 @@ class AskRequest(BaseModel):
     language: str | None = Field(None, description="语音识别语言提示，仅语音入口使用")
 
 
+class AskStreamRequest(BaseModel):
+    """流式问答请求：响应为 SSE（text/event-stream），逐字推送模型输出。"""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "text": "你好，用一句话介绍一下你自己",
+                "want_audio": True,
+            }
+        }
+    )
+
+    text: str = Field(..., min_length=1, max_length=2000, description="用户输入的文本（UTF-8）")
+    session_id: str | None = Field(None, description="会话 ID，用于多轮上下文；不传则自动新建")
+    want_audio: bool = Field(True, description="回答结束后是否合成语音（audio 事件）")
+    voice: str | None = Field(None, description="覆盖默认 TTS 音色，如 zh-CN-XiaoxiaoNeural")
+
+
 class AnswerInfo(BaseModel):
     text: str = Field(..., description="回答文本（可能含 Markdown，完整保留模型输出）")
     provider: str = Field(..., description="实际使用的问答 provider：openai / ollama / rule")

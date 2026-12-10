@@ -9,6 +9,7 @@
 | 能力 | 接口 | 说明 |
 | --- | --- | --- |
 | 文本问答 | `POST /api/v1/ask` | 大模型回答，可同时返回语音 |
+| 流式问答 | `POST /api/v1/ask/stream` | SSE 逐字输出（start → delta → audio → done） |
 | 语音问答 | `POST /api/v1/ask/voice` | 一次请求完成 ASR → LLM → TTS |
 | 语音识别 | `POST /api/v1/asr` | FunASR + SenseVoiceSmall，本地 CPU 推理 |
 | 语音合成 | `POST /api/v1/tts` | Edge TTS，返回 mp3 二进制 |
@@ -25,7 +26,7 @@
 ```mermaid
 flowchart LR
     subgraph svc["voice-qa-service · FastAPI · :8020"]
-        R["REST 层<br/>/ask /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
+        R["REST 层<br/>/ask /ask/stream /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
         D["会话管理<br/>TTL 1800s · 8 轮上下文"]
         P["LLM Provider<br/>OpenAI 兼容 + 规则兜底"]
         A1["ASR 适配<br/>ffmpeg → 16k PCM → FunASR"]

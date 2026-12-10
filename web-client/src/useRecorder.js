@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 
 /**
- * 麦克风录音组合式函数：设备枚举、按住说话、实时电平、自动停止、取消。
+ * 麦克风录音组合式函数：设备枚举、点击开始/结束、实时电平、自动停止、取消。
  * 组件卸载时自动释放麦克风与定时器。
  */
 export function useRecorder(options = {}) {

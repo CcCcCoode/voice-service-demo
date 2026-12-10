@@ -1,10 +1,8 @@
 # 智能语音交互服务
 
-在浏览器里用**文字或语音**向 AI 提问、并听到**语音回答**的完整系统：
-
 - **前端** `web-client/`：Vue 3 + Vite，负责录音、提问、展示回答与播放语音（端口 5173）
 - **问答服务** `services/voice-qa-service/`：独立部署的 FastAPI 服务，一次请求完成 **ASR → 大模型 → TTS**（端口 8020）
-- **语音对话服务** `services/voice-dialog-service/`：阶段二交付的 ASR/TTS/语音对话 REST 服务（端口 8010，保留供对比与复用）
+- **语音对话服务** `services/voice-dialog-service/`： ASR/TTS/语音对话 REST 服务（端口 8010，保留供对比与复用）
 - **上游服务端** `xiaozhi-esp32-server/`：ESP32 语音助手项目源码，仅作为模型文件与 Python 依赖来源（已 gitignore，不纳入仓库）
 
 前端只对接 `services/voice-qa-service`，不依赖 ESP32、WebSocket、VAD 等实时链路；ASR 模型、TTS、大模型都从独立服务走标准 HTTP。
@@ -20,21 +18,23 @@ sequenceDiagram
     participant M as 大模型 API
     participant T as Edge TTS
 
-    U->>W: 输入文字，或按住麦克风说话
+    U->>W: 输入文字，或点击麦克风说话
     alt 文字提问
-        W->>S: POST /api/v1/ask（text、want_audio）
+        W->>S: POST /api/v1/ask/stream（text、want_audio）
     else 语音提问
-        W->>S: POST /api/v1/ask/voice（multipart 音频）
-        S->>S: ffmpeg 解码 + FunASR SenseVoiceSmall 识别
+        W->>S: POST /api/v1/asr（multipart 音频）
+        S-->>W: 识别文本（SenseVoiceSmall）
+        W->>S: POST /api/v1/ask/stream（识别文本、want_audio）
     end
-    S->>M: 携带上下文发起对话补全
-    M-->>S: 回答文本
+    S->>M: 携带上下文发起流式对话补全
+    M-->>S: 逐 token 返回
+    S-->>W: SSE：start → delta… → done（边生成边推送）
     opt 需要语音
         S->>T: 文本转语音（mp3）
         T-->>S: 音频文件，落盘到 /media
+        S-->>W: audio 事件（音频 URL 与合成耗时）
     end
-    S-->>W: answer + audio.url + timings
-    W->>U: 展示回答、各环节耗时，并自动播放语音
+    W->>U: 逐字展示回答，完成后自动播放语音
 ```
 
 ## 系统结构
@@ -48,7 +48,7 @@ flowchart LR
     end
 
     subgraph svc["voice-qa-service · FastAPI · 127.0.0.1:8020"]
-        R["REST 层<br/>/ask /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
+        R["REST 层<br/>/ask /ask/stream /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
         D["会话管理<br/>TTL 1800s · 最多 8 轮上下文"]
         E["问答引擎<br/>系统提示 + 历史"]
         P["LLM Provider<br/>OpenAI 兼容：DeepSeek / 通义 / 豆包 / Ollama<br/>RuleProvider 兜底"]
@@ -122,9 +122,9 @@ flowchart LR
 │  ├─ vite.config.js                    # /api、/media 代理到 127.0.0.1:8020
 │  └─ src/
 │     ├─ main.js                        # 应用入口
-│     ├─ api.js                         # 问答服务调用、X-API-Key、错误提示
-│     ├─ App.vue                        # 页面：输入、录音、会话、播放、设置
-│     ├─ useRecorder.js                 # 麦克风录音（按住/锁定、电平、自动停止、设备选择）
+│     ├─ api.js                         # 问答服务调用、SSE 流式解析、X-API-Key、错误提示
+│     ├─ App.vue                        # 页面：输入、点击说话、流式回答、会话、设置抽屉
+│     ├─ useRecorder.js                 # 麦克风录音（点击开始/结束、电平、自动停止、设备选择）
 │     ├─ styles.css                     # 页面样式
 │     └─ components/                    # ChatHistory / ReplyPanel / StatusBar
 ├─ reference/                           # 部署参考文件（上游依赖清单、配置模板、部署说明）
@@ -181,19 +181,21 @@ curl.exe -s -X POST http://127.0.0.1:8020/api/v1/ask -H "Content-Type: applicati
 ## 前端功能
 
 - **文字提问**：输入框回车发送、`Shift+Enter` 换行；空输入不可发送
-- **语音提问**：按住麦克风录音、松开发送；快速点按可锁定录音（最长 60 秒），`Esc` 取消
-- **语音回答**：可开关语音回复；回答卡片支持播放/暂停、进度拖动、下载 mp3
-- **多轮上下文**：会话保存在服务端（TTL 30 分钟、最多 8 轮），刷新页面后按 `session_id` 恢复历史；右侧「新对话」会清空服务端会话
+- **语音提问**：点击麦克风开始录音、再次点击结束并发送（最长 60 秒）；`Esc` 取消本次录音
+- **流式回答**：回答通过 SSE 逐字显示，生成过程中可点「停止」中断；语音回答在文字结束后自动播放
+- **语音面板**：右侧「设置」抽屉内支持播放/暂停、进度拖动、下载 mp3
+- **多轮上下文**：会话保存在服务端（TTL 30 分钟、最多 8 轮），刷新页面后按 `session_id` 恢复历史；「新对话」会清空服务端会话
 - **耗时展示**：每条回答标注识别、回答、合成、总耗时
-- **服务状态面板**：ASR/LLM/TTS/ffmpeg 就绪状态、模型名、当前会话轮次、麦克风设备
-- **鉴权**：服务端配置 `API_KEY` 后，在页面设置里填写 `X-API-Key` 即可
+- **设置抽屉**：右上角「设置」打开，包含语音回复开关、连接状态、模型/音色、麦克风设备与 `X-API-Key`；点遮罩或按 `Esc` 关闭
+- **鉴权**：服务端配置 `API_KEY` 后，在抽屉里填写 `X-API-Key` 即可
 
 ## 接口一览（voice-qa-service）
 
 | 能力 | 接口 | 说明 |
 | --- | --- | --- |
 | 文本问答 | `POST /api/v1/ask` | 大模型回答，可同时返回语音 |
-| 语音问答 | `POST /api/v1/ask/voice` | 一次请求完成 ASR → LLM → TTS |
+| 流式问答 | `POST /api/v1/ask/stream` | SSE 逐字输出（start → delta → audio → done），前端默认使用 |
+| 语音问答 | `POST /api/v1/ask/voice` | 一次请求完成 ASR → LLM → TTS（非流式） |
 | 语音识别 | `POST /api/v1/asr` | FunASR + SenseVoiceSmall，本地 CPU |
 | 语音合成 | `POST /api/v1/tts` | Edge TTS，返回 mp3 |
 | 会话管理 | `GET/DELETE /api/v1/sessions/{id}` | 多轮上下文，30 分钟 TTL |

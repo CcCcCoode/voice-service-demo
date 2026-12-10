@@ -8,11 +8,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, AsyncIterator, Protocol
 
 import httpx
 
@@ -21,11 +22,25 @@ from app.core.errors import ErrorCode, ServiceError
 Message = dict[str, str]
 
 
+@dataclass
+class StreamEvent:
+    """流式事件：kind 为 delta（增量文本）或 end（携带最终 provider 信息）。"""
+
+    kind: str
+    text: str = ""
+    provider: str = ""
+    model: str = ""
+    degraded: bool = False
+    fallback_reason: str | None = None
+
+
 class ChatProvider(Protocol):
     name: str
     model: str
 
     async def chat(self, messages: list[Message]) -> str: ...
+
+    def astream(self, messages: list[Message]) -> AsyncIterator[StreamEvent]: ...
 
 
 @dataclass
@@ -103,6 +118,62 @@ class OpenAICompatProvider:
             raise ServiceError(ErrorCode.LLM_FAILED, "LLM 返回空内容", 502)
         return text
 
+    async def astream(self, messages: list[Message]) -> AsyncIterator[StreamEvent]:
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            "stream": True,
+        }
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self.base_url}/chat/completions",
+                    json=payload,
+                    headers=headers,
+                ) as resp:
+                    if resp.status_code >= 400:
+                        body = (await resp.aread()).decode("utf-8", "replace")[:300]
+                        raise ServiceError(
+                            ErrorCode.LLM_FAILED,
+                            f"LLM 流式请求 HTTP {resp.status_code}：{body}",
+                            502,
+                            extra={"provider": self.name},
+                        )
+                    async for raw in resp.aiter_lines():
+                        line = raw.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        piece = delta.get("content")
+                        if piece:
+                            yield StreamEvent("delta", text=piece)
+        except httpx.HTTPError as exc:
+            raise ServiceError(
+                ErrorCode.LLM_FAILED,
+                f"LLM 流式请求失败：{exc}",
+                502,
+                extra={"provider": self.name},
+            ) from exc
+
+        yield StreamEvent("end", provider=self.name, model=self.model)
+
 
 class RuleProvider:
     """离线规则引擎：无 Key / 断网时的兜底，保证接口可用、可演示。"""
@@ -126,6 +197,13 @@ class RuleProvider:
 
         await asyncio.sleep(0.01)  # 保持异步语义
         return self.answer(user_text)
+
+    async def astream(self, messages: list[Message]) -> AsyncIterator[StreamEvent]:
+        text = await self.chat(messages)
+        for index in range(0, len(text), 6):
+            await asyncio.sleep(0.02)
+            yield StreamEvent("delta", text=text[index : index + 6])
+        yield StreamEvent("end", provider=self.name, model=self.model)
 
     def answer(self, text: str) -> str:
         lower = text.lower()
@@ -188,6 +266,41 @@ class FallbackProvider:
                 degraded=True,
                 fallback_reason=reason[:300],
             )
+
+
+    async def astream(self, messages: list[Message]) -> AsyncIterator[StreamEvent]:
+        produced = False
+        try:
+            async for event in _stream_provider(self.primary, messages):
+                if event.kind == "end":
+                    yield event
+                    return
+                produced = True
+                yield event
+        except Exception as exc:  # noqa: BLE001
+            if produced:
+                raise
+            reason = getattr(exc, "message", None) or str(exc)
+            async for event in _stream_provider(self.fallback, messages):
+                if event.kind == "end":
+                    event.degraded = True
+                    event.fallback_reason = reason[:300]
+                yield event
+
+
+async def _stream_provider(
+    provider: ChatProvider, messages: list[Message]
+) -> AsyncIterator[StreamEvent]:
+    """统一流式入口：provider 没有 astream 时退化为一次性生成再切片。"""
+    stream = getattr(provider, "astream", None)
+    if stream is not None:
+        async for event in stream(messages):
+            yield event
+        return
+    text = await provider.chat(messages)
+    for index in range(0, len(text), 6):
+        yield StreamEvent("delta", text=text[index : index + 6])
+    yield StreamEvent("end", provider=provider.name, model=provider.model)
 
 
 def build_provider(settings: Any) -> ChatProvider:

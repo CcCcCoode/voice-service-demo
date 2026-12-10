@@ -101,13 +101,12 @@ a:focus-visible {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
 
-.main-column,
-.side-column {
+.main-column {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -288,12 +287,6 @@ a:focus-visible {
   white-space: nowrap;
 }
 
-.status-chip.mock {
-  background: var(--primary-softer);
-  border-color: #e4ddff;
-  color: var(--primary-dark);
-}
-
 .status-chip.error-chip {
   background: var(--danger-soft);
   border-color: #f8d3d4;
@@ -432,13 +425,40 @@ a:focus-visible {
   font-weight: 600;
 }
 
-.header-status {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
+/* ---------------------------------------------------------- 抽屉过渡 */
+.drawer-fade-enter-active,
+.drawer-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.drawer-fade-from {
+  opacity: 0;
+}
+
+.drawer-fade-to {
+  opacity: 1;
+}
+
+.drawer-slide-enter-active,
+.drawer-slide-leave-active {
+  transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.drawer-slide-from {
+  transform: translateX(100%);
+}
+
+.drawer-slide-to {
+  transform: translateX(0);
 }
 
 /* ---------------------------------------------------------- 输入区 */
+.composer-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .composer {
   display: flex;
   flex-direction: column;
@@ -657,6 +677,12 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.kv-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -756,15 +782,7 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .side-column {
-    order: 1;
-  }
-
   .page-title {
     font-size: 23px;
-  }
-
-  .header-status {
-    display: none;
   }
 }

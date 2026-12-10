@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import time
+from typing import AsyncIterator
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from app.config import VERSION
 from app.core.errors import ErrorCode, ServiceError
@@ -16,6 +18,7 @@ from app.schemas import (
     AsrResponse,
     AskRequest,
     AskResponse,
+    AskStreamRequest,
     AudioInfo,
     HealthResponse,
     SessionResponse,
@@ -24,6 +27,11 @@ from app.schemas import (
 )
 
 router = APIRouter()
+
+
+def _sse(event: str, data: dict) -> str:
+    """把一条 SSE 消息编码为 `event: ...\\ndata: ...\\n\\n`。"""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 # ---------------------------------------------------------------- 依赖 / 工具
@@ -109,6 +117,103 @@ async def ask_text(payload: AskRequest, request: Request) -> AskResponse:
     except ServiceError as exc:
         state.metrics.record("ask", False, (time.perf_counter() - started) * 1000, error=exc.code)
         raise
+
+
+@router.post(
+    "/ask/stream",
+    summary="文本问答（SSE 流式输出）",
+    tags=["问答"],
+    dependencies=[Depends(verify_api_key)],
+    response_class=StreamingResponse,
+)
+async def ask_stream(payload: AskStreamRequest, request: Request) -> StreamingResponse:
+    """以 SSE 逐字推送回答：`start` → `delta`* → `audio`? → `done`；失败时推送 `error`。
+
+    - `start`：`{"session_id", "turn_index"}`
+    - `delta`：`{"text"}` 增量片段
+    - `audio`：`{"url", "format", "size_bytes", "voice", "latency_ms"}`（want_audio=true 时）
+    - `done`：完整回答、provider/model、`timings{first_token_ms, llm_ms, tts_ms, total_ms}`
+    """
+    state = request.app.state
+    started = time.perf_counter()
+
+    async def event_stream() -> AsyncIterator[str]:
+        try:
+            session = state.engine.get_or_create(payload.session_id)
+            async for item in state.engine.stream_answer(session, payload.text):
+                kind = item["event"]
+                if kind == "start":
+                    yield _sse(
+                        "start",
+                        {
+                            "session_id": item["session_id"],
+                            "turn_index": item["turn_index"],
+                        },
+                    )
+                elif kind == "delta":
+                    yield _sse("delta", {"text": item["text"]})
+                elif kind == "done":
+                    audio = None
+                    if payload.want_audio and item["speech_text"]:
+                        try:
+                            audio = await _synthesize(request, item["speech_text"], payload.voice)
+                        except ServiceError:
+                            audio = None
+                    if audio is not None:
+                        yield _sse("audio", audio.model_dump())
+                    total_ms = round((time.perf_counter() - started) * 1000, 1)
+                    state.metrics.record(
+                        "ask_stream",
+                        True,
+                        total_ms,
+                        {
+                            "session_id": item["session_id"],
+                            "provider": item["provider"],
+                            "degraded": item["degraded"],
+                            "audio": audio is not None,
+                            "first_token_ms": item["first_token_ms"],
+                        },
+                    )
+                    yield _sse(
+                        "done",
+                        {
+                            "session_id": item["session_id"],
+                            "text": item["text"],
+                            "provider": item["provider"],
+                            "model": item["model"],
+                            "degraded": item["degraded"],
+                            "fallback_reason": item["fallback_reason"],
+                            "turn_index": item["turn_index"],
+                            "timings": {
+                                "first_token_ms": item["first_token_ms"],
+                                "llm_ms": item["latency_ms"],
+                                "tts_ms": audio.latency_ms if audio else 0,
+                                "total_ms": total_ms,
+                            },
+                        },
+                    )
+        except ServiceError as exc:
+            state.metrics.record(
+                "ask_stream",
+                False,
+                (time.perf_counter() - started) * 1000,
+                error=exc.code,
+            )
+            yield _sse("error", exc.to_payload()["error"])
+        except Exception as exc:  # noqa: BLE001
+            state.metrics.record(
+                "ask_stream",
+                False,
+                (time.perf_counter() - started) * 1000,
+                error=ErrorCode.INTERNAL_ERROR,
+            )
+            yield _sse("error", {"code": ErrorCode.INTERNAL_ERROR, "message": str(exc)[:200]})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(

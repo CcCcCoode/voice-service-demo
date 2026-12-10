@@ -11,9 +11,16 @@ import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import AsyncIterator
 
 from app.core.errors import ErrorCode, ServiceError
-from app.services.llm import ChatProvider, FallbackProvider, ProviderResult, clean_for_speech
+from app.services.llm import (
+    ChatProvider,
+    FallbackProvider,
+    ProviderResult,
+    _stream_provider,
+    clean_for_speech,
+)
 
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -146,6 +153,65 @@ class DialogueEngine:
             "fallback_reason": result.fallback_reason,
             "latency_ms": round(result.latency_ms, 1),
             "roundtrip_ms": round(total_ms, 1),
+            "turn_index": len(session.turns),
+        }
+
+    async def stream_answer(self, session: Session, text: str) -> AsyncIterator[dict]:
+        """流式问答：依次产出 start / delta / done 事件，结束后把本轮写入会话历史。"""
+        content = (text or "").strip()
+        if not content:
+            raise ServiceError(ErrorCode.TEXT_EMPTY, "提问内容不能为空", 422)
+        if len(content) > 2000:
+            raise ServiceError(ErrorCode.INVALID_REQUEST, "提问内容过长（上限 2000 字）", 422)
+
+        messages = self._build_messages(session, content)
+        started = time.perf_counter()
+        pieces: list[str] = []
+        first_token_ms: float | None = None
+        provider = self.provider.name
+        model = self.provider.model
+        degraded = False
+        fallback_reason: str | None = None
+
+        yield {
+            "event": "start",
+            "session_id": session.id,
+            "turn_index": len(session.turns) + 1,
+        }
+
+        async for event in _stream_provider(self.provider, messages):
+            if event.kind == "delta":
+                if first_token_ms is None:
+                    first_token_ms = round((time.perf_counter() - started) * 1000, 1)
+                pieces.append(event.text)
+                yield {"event": "delta", "text": event.text}
+                continue
+            provider = event.provider or provider
+            model = event.model or model
+            degraded = event.degraded
+            fallback_reason = event.fallback_reason
+
+        answer = "".join(pieces).strip()
+        if not answer:
+            raise ServiceError(ErrorCode.LLM_FAILED, "模型未返回任何内容", 502)
+
+        llm_ms = round((time.perf_counter() - started) * 1000, 1)
+        session.turns.append(Turn(user=content, assistant=answer, ts=_now_iso()))
+        session.updated_at = _now_iso()
+        if len(session.turns) > self.max_history_turns * 2:
+            del session.turns[: len(session.turns) - self.max_history_turns * 2]
+
+        yield {
+            "event": "done",
+            "session_id": session.id,
+            "text": answer,
+            "speech_text": clean_for_speech(answer, self.speak_max_chars),
+            "provider": provider,
+            "model": model,
+            "degraded": degraded,
+            "fallback_reason": fallback_reason,
+            "latency_ms": llm_ms,
+            "first_token_ms": first_token_ms,
             "turn_index": len(session.turns),
         }
 

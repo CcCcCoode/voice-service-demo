@@ -28,7 +28,7 @@ function timingText(timings) {
 }
 
 watch(
-  () => props.messages.length,
+  () => [props.messages.length, props.messages.at(-1)?.text?.length ?? 0],
   async () => {
     await nextTick()
     const element = listRef.value
@@ -71,13 +71,17 @@ watch(
           </svg>
         </div>
         <p class="empty-title">还没有对话</p>
-        <p class="empty-hint">在下方输入问题，或按住麦克风说话，AI 会给出真实回答</p>
+        <p class="empty-hint">在下方输入问题，或点击麦克风说话，AI 会逐字流式回答</p>
       </div>
 
       <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
         <div class="avatar">{{ message.role === 'assistant' ? '智' : '我' }}</div>
         <div class="msg-body">
-          <div class="bubble" :class="{ pending: message.pending }">{{ message.text }}</div>
+          <div class="bubble" :class="{ pending: message.pending, streaming: message.streaming }">
+            <span v-if="message.streaming && !message.text" class="thinking">正在思考…</span>
+            <template v-else>{{ message.text }}</template>
+            <span v-if="message.streaming" class="caret" aria-hidden="true"></span>
+          </div>
           <div class="msg-meta">
             <span>{{ formatTime(message.created_at) }}</span>
             <span v-if="timingText(message.timings)">{{ timingText(message.timings) }}</span>
@@ -100,8 +104,8 @@ watch(
 .chat-panel {
   display: flex;
   flex-direction: column;
-  min-height: 380px;
-  max-height: calc(100vh - 480px);
+  min-height: 420px;
+  max-height: calc(100vh - 430px);
 }
 
 .header-actions {
@@ -276,6 +280,27 @@ watch(
 
 .bubble.pending {
   color: var(--muted);
+}
+
+.bubble .thinking {
+  color: var(--muted);
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--primary);
+  border-radius: 1px;
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 .msg-meta {

@@ -145,6 +145,7 @@ app = FastAPI(
     description=(
         "从 xiaozhi-esp32-server 拆解出的独立语音问答服务：\n\n"
         "- 文本问答：`POST /api/v1/ask`\n"
+        "- 流式问答：`POST /api/v1/ask/stream`（SSE 逐字输出）\n"
         "- 语音问答：`POST /api/v1/ask/voice`（ASR → LLM → TTS）\n"
         "- 原子能力：`POST /api/v1/asr`、`POST /api/v1/tts`\n"
         "- 运维：`GET /api/v1/health`、`GET /api/v1/metrics`\n\n"

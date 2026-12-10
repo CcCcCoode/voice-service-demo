@@ -124,7 +124,90 @@ new Audio(data.audio.url).play();
 
 ---
 
-## 3. POST /api/v1/ask/voice —— 语音问答（语音进、语音出）
+## 3. POST /api/v1/ask/stream —— 流式问答（SSE）
+
+与 `POST /ask` 相同的请求体与鉴权，但回答以 **Server-Sent Events** 逐字推送，前端无需等待整段生成完成即可开始渲染；生产环境建议使用本接口。
+
+- 响应头：`Content-Type: text/event-stream`、`Cache-Control: no-cache`、`X-Accel-Buffering: no`
+- 事件顺序：`start` → `delta`（0~N 个）→ `audio`（可选）→ `done`；出错时推送单个 `error` 事件后关闭
+- 每个事件格式为 `event: <名称>` + `data: <JSON>`，事件之间以空行分隔
+
+### 请求体（JSON）
+
+| 字段 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `text` | string | 是 | - | 提问内容，1~2000 字 |
+| `session_id` | string | 否 | 自动生成 | 同 `/ask`，用于多轮上下文 |
+| `want_audio` | bool | 否 | `true` | 为 `true` 时在文字结束后合成语音并推送 `audio` 事件 |
+| `voice` | string | 否 | 服务默认 | 覆盖 TTS 音色 |
+
+### 事件说明
+
+| 事件 | 数据字段 | 说明 |
+| --- | --- | --- |
+| `start` | `session_id`、`turn_index` | 会话已就绪，开始生成 |
+| `delta` | `text` | 本次新增的文本片段，前端按顺序追加 |
+| `audio` | `url`、`format`、`size_bytes`、`voice`、`latency_ms` | 语音合成完成；`url` 为 `/media/...` 可播放地址 |
+| `done` | `text`、`provider`、`model`、`degraded`、`fallback_reason`、`turn_index`、`timings` | 完整回答与耗时（`first_token_ms`、`llm_ms`、`tts_ms`、`total_ms`） |
+| `error` | `error.code`、`error.message` | 生成失败，已按统一错误信封返回 |
+
+### 示例（curl）
+
+```bash
+curl -N -X POST http://127.0.0.1:8020/api/v1/ask/stream \
+  -H "Content-Type: application/json" \
+  -d '{"text":"用一句话介绍你自己","want_audio":false}'
+```
+
+```text
+event: start
+data: {"session_id": "9ae7b3dc4a594fc7a2ab87387ad975f3", "turn_index": 1}
+
+event: delta
+data: {"text": "我是"}
+
+event: delta
+data: {"text": "小智"}
+...
+
+event: done
+data: {"session_id": "9ae7...", "text": "你好呀，我在呢，有什么想聊的？", "provider": "openai", "model": "deepseek-flash", "degraded": false, "fallback_reason": null, "turn_index": 1, "timings": {"first_token_ms": 2059.4, "llm_ms": 2095.2, "tts_ms": 0, "total_ms": 2095.2}}
+```
+
+### 示例（浏览器，fetch + ReadableStream）
+
+```js
+const res = await fetch("/api/v1/ask/stream", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ text: "讲个笑话", session_id: "demo-001", want_audio: true }),
+});
+const reader = res.body.getReader();
+const decoder = new TextDecoder();
+let buffer = "";
+while (true) {
+  const { value, done } = await reader.read();
+  if (done) break;
+  buffer += decoder.decode(value, { stream: true });
+  let index;
+  while ((index = buffer.indexOf("\n\n")) >= 0) {
+    const frame = buffer.slice(0, index);
+    buffer = buffer.slice(index + 2);
+    const event = /^event: (.+)$/m.exec(frame)?.[1];
+    const data = JSON.parse(/^data: (.+)$/m.exec(frame)?.[1] || "{}");
+    if (event === "delta") appendText(data.text);
+    if (event === "audio") playAudio(data.url);
+    if (event === "done") finish(data.timings);
+  }
+}
+```
+
+> 前端 `web-client/src/api.js` 已封装同样的解析逻辑（`askStream()`），可直接参考。
+> 无缓冲代理（如 Nginx）需关闭对该接口的响应缓冲，否则 `delta` 会被攒成一批到达。
+
+---
+
+## 4. POST /api/v1/ask/voice —— 语音问答（语音进、语音出）
 
 一次请求完成 **ASR → 问答 → TTS**，返回识别文本、回答文本与合成语音地址。
 
@@ -195,7 +278,7 @@ print(data["asr"]["text"], "->", data["answer"]["text"])
 
 ---
 
-## 4. POST /api/v1/asr —— 语音识别（原子能力）
+## 5. POST /api/v1/asr —— 语音识别（原子能力）
 
 ### 请求体（multipart/form-data）
 
@@ -226,7 +309,7 @@ curl -X POST http://127.0.0.1:8020/api/v1/asr -F "file=@test.wav" -F "language=z
 
 ---
 
-## 5. POST /api/v1/tts —— 语音合成（原子能力）
+## 6. POST /api/v1/tts —— 语音合成（原子能力）
 
 ### 请求体（application/x-www-form-urlencoded 或 multipart）
 
@@ -248,7 +331,7 @@ curl -X POST http://127.0.0.1:8020/api/v1/tts \
 
 ---
 
-## 6. GET /api/v1/health —— 健康检查
+## 7. GET /api/v1/health —— 健康检查
 
 无需鉴权，可用于存活探针 / 首页状态面板。
 
@@ -286,7 +369,7 @@ curl -X POST http://127.0.0.1:8020/api/v1/tts \
 
 ---
 
-## 7. GET /api/v1/metrics —— 运行指标
+## 8. GET /api/v1/metrics —— 运行指标
 
 按接口聚合调用次数、成功率与延迟分位（数据来自 `data/metrics.jsonl`）。
 
@@ -308,7 +391,7 @@ curl -X POST http://127.0.0.1:8020/api/v1/tts \
 
 ---
 
-## 8. GET /api/v1/info —— 服务信息与接口清单
+## 9. GET /api/v1/info —— 服务信息与接口清单
 
 用于客户端自检与接口发现，返回服务名、版本、在线文档地址和已挂载接口列表。
 
@@ -338,7 +421,7 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ---
 
-## 9. 会话管理
+## 10. 会话管理
 
 ### GET /api/v1/sessions/{session_id}
 
@@ -367,13 +450,13 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ---
 
-## 10. GET /media/{filename} —— 音频回放
+## 11. GET /media/{filename} —— 音频回放
 
 下载 TTS 生成的 mp3。文件默认保留 1 小时（`MEDIA_TTL_S=3600`），最多 200 个（`MEDIA_MAX_FILES`），过期自动清理。文件名带时间戳与随机串，不可枚举。
 
 ---
 
-## 11. 性能参考（本机实测，CPU / Windows 11，2026-12-10）
+## 12. 性能参考（本机实测，CPU / Windows 11，2026-12-10）
 
 | 环节 | 耗时 | 说明 |
 | --- | --- | --- |
@@ -388,7 +471,7 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ---
 
-## 12. 最小调用闭环
+## 13. 最小调用闭环
 
 ```text
 1) POST /api/v1/ask          {"text": "你好"}                      → 回答 + mp3 URL

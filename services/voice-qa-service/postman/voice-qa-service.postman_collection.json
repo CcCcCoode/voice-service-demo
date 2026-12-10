@@ -80,7 +80,64 @@
           "response": []
         },
         {
-          "name": "2. 文本问答（带语音）",
+          "name": "2. 流式问答（SSE 逐字输出）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ask/stream",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ask",
+                "stream"
+              ],
+              "query": []
+            },
+            "description": "SSE 流式问答：响应体按 `event: start/delta/audio/done` 逐帧推送。Postman 会实时展示事件流；如需自动播放语音可把 `want_audio` 改为 true 并使用返回的 audio.url。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"你好，介绍一下你自己\",\n  \"want_audio\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type 是 text/event-stream', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "});",
+                  "pm.test('包含 done 事件', function () { pm.expect(pm.response.text()).to.include('event: done'); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "3. 文本问答（带语音）",
           "request": {
             "method": "POST",
             "header": [
@@ -135,7 +192,7 @@
           "response": []
         },
         {
-          "name": "3. 多轮追问（同一会话）",
+          "name": "4. 多轮追问（同一会话）",
           "request": {
             "method": "POST",
             "header": [
@@ -189,7 +246,7 @@
           "response": []
         },
         {
-          "name": "4. 语音问答（ASR→LLM→TTS）",
+          "name": "5. 语音问答（ASR→LLM→TTS）",
           "request": {
             "method": "POST",
             "header": [
@@ -252,7 +309,7 @@
           "response": []
         },
         {
-          "name": "5. 空文本（异常用例）",
+          "name": "6. 空文本（异常用例）",
           "request": {
             "method": "POST",
             "header": [

@@ -2,7 +2,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `voice-qa-service.postman_collection.json` | 全部接口 + 断言脚本，按“问答 / 原子能力 / 会话 / 系统”分组 |
+| `voice-qa-service.postman_collection.json` | 全部接口（13 个请求）+ 断言脚本，按“问答 / 原子能力 / 会话 / 系统”分组 |
 | `voice-qa-service.postman_environment.json` | 环境变量：`baseUrl`、`apiKey`、`sessionId` |
 
 ## 导入
@@ -21,6 +21,7 @@
 
 ## 注意
 
+- **流式问答** `/ask/stream` 返回 `text/event-stream`，Postman 会实时显示 `start/delta/audio/done` 事件；把 Body 里的 `want_audio` 改成 `true` 才会推送 `audio` 事件。
 - **语音相关用例**（`/ask/voice`、`/asr`）需要先在 Body → `file` 字段选择一段本地音频（wav/mp3/m4a/ogg/webm），集合里留空占位。
 - `/tts` 返回 mp3 二进制，用 **Send and Download** 保存即可试听。
 - 每个请求都带 `pm.test` 断言，可在 Test Results 里查看通过情况；建议用 Collection Runner 一次跑完（“空文本（异常用例）”预期 422）。

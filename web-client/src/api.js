@@ -1,16 +1,17 @@
 /**
  * 前端 API 封装：对接独立部署的「语音问答服务」（默认 http://127.0.0.1:8020）。
  *
- * 页面只有一个入口：文字或语音提问，服务端完成 ASR → 大模型问答 → TTS，
- * 返回回答文本与合成语音。开发环境由 Vite 把 /api 与 /media 代理到 8020；
- * 生产部署时用 Nginx 做同样的反向代理即可，页面与接口保持同源。
+ * 页面只有一个入口：文字或语音提问。语音会先调用 /asr 得到文本，再与文字走同一个
+ * 流式问答接口 /ask/stream（SSE），逐字显示回答；回答结束后服务端合成语音。
+ * 开发环境由 Vite 把 /api 与 /media 代理到 8020；生产部署时用 Nginx 做同样的反向代理即可。
  *
- * 不再有任何 Mock 数据：服务未启动时直接报错，由界面提示用户先启动服务。
+ * 没有任何 Mock 数据：服务未启动时直接报错，由界面提示用户先启动服务。
  */
 
 const API_BASE = '/api/v1'
 const API_KEY_STORAGE = 'xz_api_key'
 const REQUEST_TIMEOUT_MS = 180000
+const STREAM_TIMEOUT_MS = 180000
 
 const SERVICE_DOWN_MESSAGE =
   '无法连接语音问答服务（127.0.0.1:8020）。请先运行 services\\voice-qa-service\\scripts\\start.ps1 启动服务，再刷新页面。'
@@ -74,10 +75,15 @@ function normalizeAudioUrl(url) {
   }
 }
 
+function authHeaders(extra = {}) {
+  const headers = { ...extra }
+  if (apiKey) headers['X-API-Key'] = apiKey
+  return headers
+}
+
 async function request(path, options = {}) {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options
-  const headers = { ...(fetchOptions.headers || {}) }
-  if (apiKey) headers['X-API-Key'] = apiKey
+  const headers = authHeaders(fetchOptions.headers || {})
   if (!(fetchOptions.body instanceof FormData) && fetchOptions.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
@@ -152,77 +158,181 @@ export async function deleteSession(sessionId) {
   }
 }
 
-/* ------------------------------------------------------------ 问答 */
+/* ------------------------------------------------------------ 语音识别 */
 
 /**
- * 文本问答：POST /api/v1/ask
- * wantAudio=true 时服务端同时合成语音，返回 audio.url。
+ * 语音识别：POST /api/v1/asr（multipart 上传一段录音，返回识别文本）。
+ * 识别结果交给 askStream，与文字提问共用同一条流式问答链路。
  */
-export async function askText({ text, sessionId, wantAudio = true, voice = null }) {
-  const payload = await request('/ask', {
-    method: 'POST',
-    body: JSON.stringify({
-      text,
-      session_id: sessionId || null,
-      want_audio: wantAudio,
-      voice: voice || null,
-    }),
-  })
+export async function transcribe({ blob, filename = '', language = 'auto' }) {
+  const form = new FormData()
+  form.append('file', blob, filename || `recording.${extensionFor(blob.type)}`)
+  form.append('language', language)
+
+  const payload = await request('/asr', { method: 'POST', body: form })
 
   return {
-    sessionId: payload.session_id,
-    answer: {
-      text: payload.answer?.text || '',
-      provider: payload.answer?.provider || '',
-      model: payload.answer?.model || '',
-      degraded: Boolean(payload.answer?.degraded),
-      fallbackReason: payload.answer?.fallback_reason || '',
-      turnIndex: Number(payload.answer?.turn_index) || 0,
-    },
-    audioUrl: normalizeAudioUrl(payload.audio?.url || ''),
-    timings: {
-      llm_ms: Number(payload.timings?.llm_ms) || 0,
-      tts_ms: Number(payload.timings?.tts_ms) || 0,
-      total_ms: Number(payload.timings?.total_ms) || 0,
-    },
+    text: payload.text || '',
+    language: payload.language || '',
+    emotion: payload.emotion || '',
+    latencyMs: Number(payload.asr_latency_ms) || 0,
+  }
+}
+
+/* ------------------------------------------------------------ 流式问答 */
+
+/**
+ * 解析 SSE 事件帧：形如 "event: delta\ndata: {...}\n\n"。
+ */
+function parseEventFrame(frame) {
+  let event = 'message'
+  const dataLines = []
+  for (const line of frame.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+  }
+  if (!dataLines.length) return null
+  try {
+    return { event, data: JSON.parse(dataLines.join('\n')) }
+  } catch {
+    return null
   }
 }
 
 /**
- * 语音问答：POST /api/v1/ask/voice
- * 上传一句话音频，服务端完成 ASR（SenseVoiceSmall）→ 大模型问答 → TTS。
+ * 流式问答：POST /api/v1/ask/stream（SSE）。
+ *
+ * 服务端事件：
+ * - start  {session_id, turn_index}
+ * - delta  {text}         逐字增量
+ * - audio  {url, ...}     回答结束后合成的语音
+ * - done   {text, timings, ...}
+ * - error  {code, message}
+ *
+ * @param {object} options
+ * @param {string} options.text 提问文本
+ * @param {string|null} [options.sessionId]
+ * @param {boolean} [options.wantAudio]
+ * @param {(delta: string) => void} [options.onDelta]
+ * @param {(audio: object) => void} [options.onAudio]
+ * @param {(start: object) => void} [options.onStart]
+ * @param {AbortSignal} [options.signal] 用户取消时中断请求
  */
-export async function askVoice({ blob, sessionId, wantAudio = true, filename = '', voice = null }) {
-  const form = new FormData()
-  form.append('file', blob, filename || `recording.${extensionFor(blob.type)}`)
-  if (sessionId) form.append('session_id', sessionId)
-  form.append('want_audio', wantAudio ? 'true' : 'false')
-  if (voice) form.append('voice', voice)
+export async function askStream({
+  text,
+  sessionId = null,
+  wantAudio = true,
+  voice = null,
+  onDelta,
+  onAudio,
+  onStart,
+  signal,
+}) {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS)
+  const onAbort = () => controller.abort()
+  signal?.addEventListener('abort', onAbort, { once: true })
 
-  const payload = await request('/ask/voice', { method: 'POST', body: form })
+  let response
+  try {
+    response = await fetch(`${API_BASE}/ask/stream`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+      body: JSON.stringify({
+        text,
+        session_id: sessionId || null,
+        want_audio: wantAudio,
+        voice: voice || null,
+      }),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+    throw serviceDownError(error)
+  }
 
+  if (!response.ok || !response.body) {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+    const contentType = response.headers.get('content-type') || ''
+    const payload = contentType.includes('application/json') ? await response.json() : null
+    const error = new Error(payload?.error?.message || `语音问答服务返回异常（HTTP ${response.status}）`)
+    error.code = payload?.error?.code || 'HTTP_ERROR'
+    error.status = response.status
+    throw error
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let donePayload = null
+  let streamError = null
+  let answerText = ''
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary >= 0) {
+        const frame = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        boundary = buffer.indexOf('\n\n')
+        const parsed = parseEventFrame(frame)
+        if (!parsed) continue
+
+        if (parsed.event === 'start') {
+          onStart?.(parsed.data)
+        } else if (parsed.event === 'delta') {
+          const piece = parsed.data?.text || ''
+          answerText += piece
+          onDelta?.(piece)
+        } else if (parsed.event === 'audio') {
+          onAudio?.({
+            url: normalizeAudioUrl(parsed.data?.url || ''),
+            voice: parsed.data?.voice || '',
+            sizeBytes: Number(parsed.data?.size_bytes) || 0,
+            latencyMs: Number(parsed.data?.latency_ms) || 0,
+          })
+        } else if (parsed.event === 'done') {
+          donePayload = parsed.data
+        } else if (parsed.event === 'error') {
+          streamError = parsed.data
+        }
+      }
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const aborted = new Error('已取消本次请求。')
+      aborted.code = 'ABORTED'
+      throw aborted
+    }
+    throw serviceDownError(error)
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+
+  if (streamError) {
+    const error = new Error(streamError.message || '生成回答失败，请重试。')
+    error.code = streamError.code || 'STREAM_ERROR'
+    throw error
+  }
+
+  const timings = donePayload?.timings || {}
   return {
-    sessionId: payload.session_id,
-    asr: {
-      text: payload.asr?.text || '',
-      language: payload.asr?.language || '',
-      emotion: payload.asr?.emotion || '',
-      latencyMs: Number(payload.asr?.latency_ms) || 0,
-    },
-    answer: {
-      text: payload.answer?.text || '',
-      provider: payload.answer?.provider || '',
-      model: payload.answer?.model || '',
-      degraded: Boolean(payload.answer?.degraded),
-      fallbackReason: payload.answer?.fallback_reason || '',
-      turnIndex: Number(payload.answer?.turn_index) || 0,
-    },
-    audioUrl: normalizeAudioUrl(payload.audio?.url || ''),
+    sessionId: donePayload?.session_id || sessionId,
+    text: donePayload?.text || answerText,
+    degraded: Boolean(donePayload?.degraded),
+    fallbackReason: donePayload?.fallback_reason || '',
     timings: {
-      asr_ms: Number(payload.timings?.asr_ms) || 0,
-      llm_ms: Number(payload.timings?.llm_ms) || 0,
-      tts_ms: Number(payload.timings?.tts_ms) || 0,
-      total_ms: Number(payload.timings?.total_ms) || 0,
+      first_token_ms: Number(timings.first_token_ms) || 0,
+      llm_ms: Number(timings.llm_ms) || 0,
+      tts_ms: Number(timings.tts_ms) || 0,
+      total_ms: Number(timings.total_ms) || 0,
     },
   }
 }

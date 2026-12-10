@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart LR
-    U["web-client / Postman / 业务系统"] --> R["REST 层<br/>/ask /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
+    U["web-client / Postman / 业务系统"] --> R["REST 层<br/>/ask /ask/stream /ask/voice /asr /tts<br/>/health /metrics /sessions /media"]
     subgraph svc["voice-qa-service · FastAPI · :8020"]
         R
         D["会话管理<br/>TTL 1800s · 8 轮上下文"]
@@ -299,7 +299,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-页面会把 `/api`、`/media` 代理到 `http://127.0.0.1:8020`。打开后：右上角显示“服务正常”；输入问题回车即可得到回答+语音；按住麦克风说话、松开自动走语音问答链路。
+页面会把 `/api`、`/media` 代理到 `http://127.0.0.1:8020`。打开后：点右上角「设置」可在抽屉里看到服务与模型状态；输入问题回车即可得到逐字流式回答并自动播放语音；点击麦克风说话、再次点击结束，会自动走 ASR → 流式问答链路。
 
 ### 6.3 端到端脚本
 
