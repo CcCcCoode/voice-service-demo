@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from 'vue'
 const props = defineProps({
   messages: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
+  busy: { type: Boolean, default: false },
 })
 
 defineEmits(['new', 'replay'])
@@ -19,10 +20,11 @@ function formatTime(iso) {
 function timingText(timings) {
   if (!timings) return ''
   const seconds = (value) => (Number(value || 0) / 1000).toFixed(1)
-  if (timings.tts_ms != null) {
-    return `识别 ${seconds(timings.asr_ms)}s · 合成 ${seconds(timings.tts_ms)}s`
-  }
-  return `识别 ${seconds(timings.asr_ms)}s`
+  const parts = []
+  if (timings.asr_ms) parts.push(`识别 ${seconds(timings.asr_ms)}s`)
+  if (timings.llm_ms) parts.push(`回答 ${seconds(timings.llm_ms)}s`)
+  if (timings.tts_ms) parts.push(`合成 ${seconds(timings.tts_ms)}s`)
+  return parts.join(' · ')
 }
 
 watch(
@@ -47,7 +49,7 @@ watch(
       </span>
       <div class="header-actions">
         <span v-if="messages.length" class="message-count">{{ messages.length }} 条</span>
-        <button class="ghost-btn" type="button" :disabled="loading" @click="$emit('new')">
+        <button class="ghost-btn" type="button" :disabled="loading || busy" @click="$emit('new')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -69,11 +71,11 @@ watch(
           </svg>
         </div>
         <p class="empty-title">还没有对话</p>
-        <p class="empty-hint">按住右侧「录制」按钮说句话，松开后自动处理</p>
+        <p class="empty-hint">在下方输入问题，或按住麦克风说话，AI 会给出真实回答</p>
       </div>
 
       <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
-        <div class="avatar">{{ message.role === 'assistant' ? '小' : '我' }}</div>
+        <div class="avatar">{{ message.role === 'assistant' ? '智' : '我' }}</div>
         <div class="msg-body">
           <div class="bubble" :class="{ pending: message.pending }">{{ message.text }}</div>
           <div class="msg-meta">
@@ -98,8 +100,8 @@ watch(
 .chat-panel {
   display: flex;
   flex-direction: column;
-  min-height: 540px;
-  max-height: calc(100vh - 300px);
+  min-height: 380px;
+  max-height: calc(100vh - 480px);
 }
 
 .header-actions {

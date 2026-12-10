@@ -1,19 +1,44 @@
 /**
- * 前端 API 封装：全部请求真实部署的语音对话服务（http://127.0.0.1:8010）。
+ * 前端 API 封装：对接独立部署的「语音问答服务」（默认 http://127.0.0.1:8020）。
  *
- * 开发环境下由 Vite 的 server.proxy 把 /api 与 /media 转发到 8010，
- * 因此页面与接口保持同源，不需要开启 CORS；生产部署时用 Nginx 做同样的反向代理即可。
+ * 页面只有一个入口：文字或语音提问，服务端完成 ASR → 大模型问答 → TTS，
+ * 返回回答文本与合成语音。开发环境由 Vite 把 /api 与 /media 代理到 8020；
+ * 生产部署时用 Nginx 做同样的反向代理即可，页面与接口保持同源。
  *
  * 不再有任何 Mock 数据：服务未启动时直接报错，由界面提示用户先启动服务。
  */
 
 const API_BASE = '/api/v1'
-const HISTORY_PREFIX = 'xz_history_'
-const REQUEST_TIMEOUT_MS = 120000
-const HISTORY_LIMIT = 60
+const API_KEY_STORAGE = 'xz_api_key'
+const REQUEST_TIMEOUT_MS = 180000
 
 const SERVICE_DOWN_MESSAGE =
-  '无法连接语音服务（127.0.0.1:8010）。请先运行 services\\voice-dialog-service\\start_services.ps1 启动服务，再刷新页面。'
+  '无法连接语音问答服务（127.0.0.1:8020）。请先运行 services\\voice-qa-service\\scripts\\start.ps1 启动服务，再刷新页面。'
+
+let apiKey = readStoredApiKey()
+
+function readStoredApiKey() {
+  try {
+    return window.localStorage.getItem(API_KEY_STORAGE) || ''
+  } catch {
+    return ''
+  }
+}
+
+/** 服务启用 API_KEY 鉴权时，页面填写的密钥会随之发送。 */
+export function setApiKey(value) {
+  apiKey = (value || '').trim()
+  try {
+    if (apiKey) window.localStorage.setItem(API_KEY_STORAGE, apiKey)
+    else window.localStorage.removeItem(API_KEY_STORAGE)
+  } catch {
+    // 隐私模式下忽略
+  }
+}
+
+export function getApiKey() {
+  return apiKey
+}
 
 function createId() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID()
@@ -36,7 +61,7 @@ function extensionFor(blobType = '') {
 }
 
 /**
- * 把后端返回的绝对音频地址（http://127.0.0.1:8010/media/x.mp3）转成同源相对路径，
+ * 把服务端返回的绝对音频地址（http://127.0.0.1:8020/media/x.mp3）转成同源相对路径，
  * 这样音频与下载链接也走 Vite/Nginx 代理，局域网访问时同样可用。
  */
 function normalizeAudioUrl(url) {
@@ -51,13 +76,19 @@ function normalizeAudioUrl(url) {
 
 async function request(path, options = {}) {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options
+  const headers = { ...(fetchOptions.headers || {}) }
+  if (apiKey) headers['X-API-Key'] = apiKey
+  if (!(fetchOptions.body instanceof FormData) && fetchOptions.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     let response
     try {
-      response = await fetch(`${API_BASE}${path}`, { ...fetchOptions, signal: controller.signal })
+      response = await fetch(`${API_BASE}${path}`, { ...fetchOptions, headers, signal: controller.signal })
     } catch (error) {
       // fetch 直接抛错：网络不通、服务未启动、代理目标拒绝连接
       throw serviceDownError(error)
@@ -71,9 +102,9 @@ async function request(path, options = {}) {
       // Vite 代理在后端未启动时返回 500 + HTML，这里统一提示“先启动服务”
       if (response.status >= 500 && !isJson) throw serviceDownError(payload)
 
-      const detail = typeof payload?.detail === 'string' ? payload.detail : ''
-      const error = new Error(detail || `语音服务返回异常（HTTP ${response.status}）`)
-      error.code = payload?.code || 'HTTP_ERROR'
+      const detail = payload?.error?.message || (typeof payload?.detail === 'string' ? payload.detail : '')
+      const error = new Error(detail || `语音问答服务返回异常（HTTP ${response.status}）`)
+      error.code = payload?.error?.code || 'HTTP_ERROR'
       error.status = response.status
       throw error
     }
@@ -91,129 +122,109 @@ async function request(path, options = {}) {
   }
 }
 
-/* ------------------------------------------------------------ 服务与配置 */
+/* ------------------------------------------------------------ 服务状态 */
 
 export async function getHealth() {
-  return request('/health', { timeoutMs: 15000 })
+  return request('/health', { timeoutMs: 20000 })
 }
 
-/**
- * 页面展示需要的配置。真实模式没有独立的后端配置接口，
- * 这里用 /health 返回的模块信息推导，避免再维护一套假配置。
- */
-export async function getConfig(healthPayload = null) {
-  const health = healthPayload || (await getHealth())
-  return {
-    app_name: '智能语音聊天助手',
-    version: '2.0.0',
-    language: 'zh',
-    max_record_seconds: 60,
-    max_upload_mb: 15,
-    supported_formats: ['webm', 'ogg', 'wav', 'mp3', 'm4a'],
-    mock_mode: false,
-    local_mock: false,
-    providers: {
-      asr: health?.asr?.module || 'FunASR',
-      llm: '未接入（回显识别文本）',
-      tts: health?.tts?.module || 'EdgeTTS',
-    },
-  }
-}
+/* ------------------------------------------------------------ 会话历史 */
 
-/* ---------------------------------------------------------------- 会话历史 */
-
-function historyKey(sessionId) {
-  return `${HISTORY_PREFIX}${sessionId}`
-}
-
-function readHistory(sessionId) {
+/** 查询服务端会话；会话不存在或已过期时返回 null（不视为错误）。 */
+export async function getSession(sessionId) {
   try {
-    const raw = window.localStorage.getItem(historyKey(sessionId))
-    const list = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list : []
-  } catch {
-    return []
+    return await request(`/sessions/${encodeURIComponent(sessionId)}`, { timeoutMs: 15000 })
+  } catch (error) {
+    if (error.status === 404) return null
+    throw error
   }
-}
-
-function writeHistory(sessionId, list) {
-  try {
-    window.localStorage.setItem(historyKey(sessionId), JSON.stringify(list.slice(-HISTORY_LIMIT)))
-  } catch {
-    // 隐私模式或容量不足时忽略，不影响当次对话
-  }
-}
-
-export async function getMessages(sessionId) {
-  return readHistory(sessionId)
 }
 
 export async function deleteSession(sessionId) {
   try {
-    window.localStorage.removeItem(historyKey(sessionId))
-  } catch {
-    // ignore
+    return await request(`/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+      timeoutMs: 15000,
+    })
+  } catch (error) {
+    if (error.status === 404) return { ok: false, session_id: sessionId, deleted: false }
+    throw error
   }
-  return { session_id: sessionId, deleted: true }
+}
+
+/* ------------------------------------------------------------ 问答 */
+
+/**
+ * 文本问答：POST /api/v1/ask
+ * wantAudio=true 时服务端同时合成语音，返回 audio.url。
+ */
+export async function askText({ text, sessionId, wantAudio = true, voice = null }) {
+  const payload = await request('/ask', {
+    method: 'POST',
+    body: JSON.stringify({
+      text,
+      session_id: sessionId || null,
+      want_audio: wantAudio,
+      voice: voice || null,
+    }),
+  })
+
+  return {
+    sessionId: payload.session_id,
+    answer: {
+      text: payload.answer?.text || '',
+      provider: payload.answer?.provider || '',
+      model: payload.answer?.model || '',
+      degraded: Boolean(payload.answer?.degraded),
+      fallbackReason: payload.answer?.fallback_reason || '',
+      turnIndex: Number(payload.answer?.turn_index) || 0,
+    },
+    audioUrl: normalizeAudioUrl(payload.audio?.url || ''),
+    timings: {
+      llm_ms: Number(payload.timings?.llm_ms) || 0,
+      tts_ms: Number(payload.timings?.tts_ms) || 0,
+      total_ms: Number(payload.timings?.total_ms) || 0,
+    },
+  }
 }
 
 /**
- * 上传录音到真实服务：POST /api/v1/voice/chat
- * 服务端完成 ASR（FunASR SenseVoiceSmall）与 TTS（EdgeTTS），返回识别文本、回复文本和合成音频地址。
+ * 语音问答：POST /api/v1/ask/voice
+ * 上传一句话音频，服务端完成 ASR（SenseVoiceSmall）→ 大模型问答 → TTS。
  */
-export async function sendVoice({ blob, sessionId, durationMs, language = 'zh' }) {
+export async function askVoice({ blob, sessionId, wantAudio = true, filename = '', voice = null }) {
   const form = new FormData()
-  form.append('file', blob, `recording.${extensionFor(blob.type)}`)
-  // reply 留空：由服务端按识别结果生成回复文本（当前为回显，接入 LLM 后自动变成真实对话）
-  form.append('reply', '')
-  form.append('language', language)
+  form.append('file', blob, filename || `recording.${extensionFor(blob.type)}`)
+  if (sessionId) form.append('session_id', sessionId)
+  form.append('want_audio', wantAudio ? 'true' : 'false')
+  if (voice) form.append('voice', voice)
 
-  const payload = await request('/voice/chat', { method: 'POST', body: form })
-
-  const asrText = payload?.asr?.text || ''
-  const replyText = payload?.reply?.text || (asrText ? `你说的是：${asrText}` : '')
-  const audioUrl = normalizeAudioUrl(payload?.tts?.audio_url || '')
-  const timings = {
-    asr_ms: Number(payload?.timings?.asr_ms) || 0,
-    tts_ms: Number(payload?.timings?.tts_ms) || 0,
-    total_ms: Number(payload?.timings?.total_ms) || 0,
-  }
-
-  const recordedMs = Number(durationMs) || 0
-  const createdAt = new Date().toISOString()
-  const userMessage = {
-    id: `msg-${createId()}`,
-    session_id: sessionId,
-    role: 'user',
-    text: asrText,
-    audio_url: '',
-    timings: { asr_ms: timings.asr_ms, duration_ms: recordedMs },
-    created_at: createdAt,
-  }
-  const assistantMessage = {
-    id: `msg-${createId()}`,
-    session_id: sessionId,
-    role: 'assistant',
-    text: replyText,
-    audio_url: audioUrl,
-    timings: { asr_ms: timings.asr_ms, tts_ms: timings.tts_ms, total_ms: timings.total_ms },
-    created_at: createdAt,
-  }
-  writeHistory(sessionId, [...readHistory(sessionId), userMessage, assistantMessage])
+  const payload = await request('/ask/voice', { method: 'POST', body: form })
 
   return {
-    ok: true,
-    request_id: payload?.request_id || '',
-    session_id: payload?.session_id || sessionId,
-    is_mock: false,
+    sessionId: payload.session_id,
     asr: {
-      text: asrText,
-      language: payload?.asr?.language || language,
-      duration_ms: Math.round((Number(payload?.input?.audio_duration_s) || 0) * 1000) || recordedMs,
+      text: payload.asr?.text || '',
+      language: payload.asr?.language || '',
+      emotion: payload.asr?.emotion || '',
+      latencyMs: Number(payload.asr?.latency_ms) || 0,
     },
-    reply: { text: replyText },
-    tts: { audio_url: audioUrl, format: payload?.tts?.format || 'mp3' },
-    timings,
-    warnings: Array.isArray(payload?.warnings) ? payload.warnings : [],
+    answer: {
+      text: payload.answer?.text || '',
+      provider: payload.answer?.provider || '',
+      model: payload.answer?.model || '',
+      degraded: Boolean(payload.answer?.degraded),
+      fallbackReason: payload.answer?.fallback_reason || '',
+      turnIndex: Number(payload.answer?.turn_index) || 0,
+    },
+    audioUrl: normalizeAudioUrl(payload.audio?.url || ''),
+    timings: {
+      asr_ms: Number(payload.timings?.asr_ms) || 0,
+      llm_ms: Number(payload.timings?.llm_ms) || 0,
+      tts_ms: Number(payload.timings?.tts_ms) || 0,
+      total_ms: Number(payload.timings?.total_ms) || 0,
+    },
   }
 }
+
+export { createId }

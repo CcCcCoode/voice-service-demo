@@ -1,4 +1,4 @@
-"""FastAPI 应用入口：装配 ASR / TTS / 问答引擎，提供 REST 接口与内置演示页。"""
+"""FastAPI 应用入口：装配 ASR / TTS / 问答引擎，提供 REST 接口。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -23,7 +23,6 @@ from app.config import (
     LOG_DIR,
     MEDIA_DIR,
     METRICS_FILE,
-    SERVICE_DIR,
     SERVICE_NAME,
     VERSION,
     ensure_dirs,
@@ -175,7 +174,7 @@ app.add_middleware(
 app.include_router(router, prefix="/api/v1")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
-WEB_INDEX = SERVICE_DIR / "web" / "index.html"
+FRONTEND_HINT = "前端页面在仓库根目录 web-client（npm run dev → http://localhost:5173）"
 
 
 @app.middleware("http")
@@ -237,14 +236,13 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
 
 @app.get("/", include_in_schema=False)
 async def index():
-    if WEB_INDEX.exists():
-        return FileResponse(WEB_INDEX, media_type="text/html; charset=utf-8")
     return UTF8JSONResponse(
         {
             "service": SERVICE_NAME,
             "version": VERSION,
             "docs": "/docs",
             "health": "/api/v1/health",
+            "frontend": FRONTEND_HINT,
             "time": now_iso(),
         }
     )
