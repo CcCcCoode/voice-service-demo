@@ -720,10 +720,18 @@ onBeforeUnmount(() => {
           :title="drawerOpen ? '收起设置面板' : '展开设置面板'"
           @click="drawerOpen = !drawerOpen"
         >
-          <svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
+          <span class="rail-chevron-wrap">
+            <svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </span>
+          <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+            <circle cx="15" cy="7" r="2.2" />
+            <circle cx="9" cy="17" r="2.2" />
           </svg>
           <span class="rail-label">语音与设置</span>
+          <span class="rail-hint">点击展开</span>
         </button>
 
         <div v-show="drawerOpen" class="drawer-panel">
@@ -832,33 +840,42 @@ onBeforeUnmount(() => {
 <style scoped>
 .layout {
   display: flex;
+  flex: 1;
   gap: 16px;
-  align-items: flex-start;
+  align-items: stretch;
+  min-height: 0;
 }
 
 .main-column {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
+  min-height: 0;
+}
+
+.main-column > .mini-player,
+.main-column > .composer,
+.main-column > .level-bar,
+.main-column > .status-area {
+  flex: none;
 }
 
 /* ------------------------------------------------------------ 右侧抽屉 */
 .drawer {
-  position: sticky;
-  top: 16px;
   display: flex;
-  align-self: flex-start;
-  height: calc(100vh - 32px);
-  max-height: 860px;
+  flex: none;
+  align-self: stretch;
+  height: auto;
+  max-height: none;
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 18px;
   background: var(--card);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 12px 32px rgba(76, 66, 150, 0.1);
   overflow: hidden;
   transition: width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
-  width: 46px;
+  width: 54px;
 }
 
 .drawer.open {
@@ -870,23 +887,36 @@ onBeforeUnmount(() => {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: 46px;
-  padding: 16px 0;
+  gap: 12px;
+  width: 54px;
+  padding: 14px 0 18px;
   border: 0;
-  border-right: 1px solid var(--line);
-  background: var(--card-soft);
-  color: var(--text-secondary);
+  border-right: 1px dashed rgba(124, 108, 255, 0.28);
+  background: linear-gradient(180deg, #faf8ff 0%, #f2edff 52%, #faf8ff 100%);
+  color: var(--primary-dark);
   cursor: pointer;
+  transition: background 0.2s ease;
 }
 
 .drawer-rail:hover {
-  color: var(--primary-dark);
+  background: linear-gradient(180deg, #f4f0ff 0%, #e9e2ff 52%, #f4f0ff 100%);
+}
+
+.rail-chevron-wrap {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(108, 92, 231, 0.2);
 }
 
 .rail-chevron {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   transition: transform 0.28s ease;
 }
 
@@ -894,11 +924,30 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
+.rail-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  opacity: 0.75;
+}
+
 .rail-label {
   writing-mode: vertical-rl;
-  letter-spacing: 0.18em;
-  font-size: 12px;
-  font-weight: 500;
+  letter-spacing: 0.3em;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.rail-hint {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.12em;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.drawer.open .rail-hint {
+  opacity: 0;
 }
 
 .drawer-panel {
@@ -1006,8 +1055,19 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
+  .page {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
   .layout {
     flex-direction: column;
+    flex: none;
+  }
+
+  .chat-panel {
+    flex: none;
   }
 
   .drawer {
@@ -1026,8 +1086,18 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid var(--line);
   }
 
+  .rail-chevron-wrap {
+    width: 24px;
+    height: 24px;
+  }
+
   .rail-label {
     writing-mode: horizontal-tb;
+    letter-spacing: 0.12em;
+  }
+
+  .rail-hint {
+    display: none;
   }
 
   .drawer-panel {

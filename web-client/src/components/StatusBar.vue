@@ -19,7 +19,6 @@ const serviceText = computed(() => {
 
 <template>
   <div class="status-area">
-    <span class="panel-tag">系统状态</span>
     <div class="status-box">
       <span class="status-dot" :class="status.kind" aria-hidden="true"></span>
       <span class="status-text">{{ status.text }}</span>

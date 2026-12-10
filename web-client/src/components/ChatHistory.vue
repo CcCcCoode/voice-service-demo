@@ -29,6 +29,8 @@ function onVoicePause() {
 
 function onVoiceError() {
   playingVoiceId.value = ''
+  // 还没有选中任何录音时绑定空 src 也会触发 error，这里忽略
+  if (!voiceSrc.value) return
   emit('notice', '录音回放失败，可能已被浏览器释放，重新录一次即可。')
 }
 
@@ -171,7 +173,7 @@ watch(
 
     <audio
       ref="voiceAudio"
-      :src="voiceSrc"
+      :src="voiceSrc || undefined"
       preload="metadata"
       class="voice-audio"
       @ended="onVoiceEnded"
@@ -184,9 +186,9 @@ watch(
 <style scoped>
 .chat-panel {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  min-height: 420px;
-  max-height: calc(100vh - 430px);
+  min-height: 0;
 }
 
 .header-actions {
@@ -498,8 +500,7 @@ watch(
 
 @media (max-width: 960px) {
   .chat-panel {
-    min-height: 360px;
-    max-height: none;
+    min-height: 320px;
   }
 }
 </style>
