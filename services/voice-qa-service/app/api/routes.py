@@ -61,10 +61,10 @@ async def _synthesize(request: Request, text: str, voice: str | None) -> AudioIn
     )
 
 
-async def _ask(request: Request, text: str, session_id: str | None) -> dict:
+async def _ask(request: Request, text: str, session_id: str | None, speech: bool = False) -> dict:
     state = request.app.state
     session = state.engine.get_or_create(session_id)
-    return await state.engine.answer(session, text)
+    return await state.engine.answer(session, text, speech=speech)
 
 
 # ---------------------------------------------------------------- 问答
@@ -80,7 +80,7 @@ async def ask_text(payload: AskRequest, request: Request) -> AskResponse:
     state = request.app.state
     started = time.perf_counter()
     try:
-        result = await _ask(request, payload.text, payload.session_id)
+        result = await _ask(request, payload.text, payload.session_id, speech=payload.want_audio)
         audio = None
         if payload.want_audio:
             audio = await _synthesize(request, result["speech_text"], payload.voice)
@@ -140,7 +140,9 @@ async def ask_stream(payload: AskStreamRequest, request: Request) -> StreamingRe
     async def event_stream() -> AsyncIterator[str]:
         try:
             session = state.engine.get_or_create(payload.session_id)
-            async for item in state.engine.stream_answer(session, payload.text):
+            async for item in state.engine.stream_answer(
+                session, payload.text, speech=payload.want_audio
+            ):
                 kind = item["event"]
                 if kind == "start":
                     yield _sse(
@@ -246,7 +248,7 @@ async def ask_voice(
 
         pcm, duration = await state.decode_audio(data, file.filename or "audio.webm")
         asr_result = await state.asr.transcribe(pcm, language)
-        result = await _ask(request, asr_result["text"], session_id)
+        result = await _ask(request, asr_result["text"], session_id, speech=want_audio)
 
         audio = None
         if want_audio:

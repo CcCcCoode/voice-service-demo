@@ -162,7 +162,7 @@ copy .env.example .env
 | `LLM_API_KEY` | 空 | 为空时自动走规则引擎（`degraded=true`） |
 | `LLM_MODEL` | `deepseek-flash` | 模型 id，需与服务商一致 |
 | `LLM_TEMPERATURE` | `0.6` | 采样温度 |
-| `LLM_MAX_TOKENS` | `400` | 回答长度上限 |
+| `LLM_MAX_TOKENS` | `2000` | 输出 token 上限（约 600 汉字，含推理 token 余量） |
 | `LLM_TIMEOUT_S` | `30` | 大模型请求超时 |
 | `MAX_HISTORY_TURNS` | `8` | 每个会话带入的历史轮数 |
 | `SESSION_TTL_S` | `1800` | 会话闲置过期秒数 |

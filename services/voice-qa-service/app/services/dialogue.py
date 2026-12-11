@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import AsyncIterator
 
+from app.config import VOICE_PROMPT_SUFFIX
 from app.core.errors import ErrorCode, ServiceError
 from app.services.llm import (
     ChatProvider,
@@ -126,14 +127,14 @@ class DialogueEngine:
             self._sessions.popitem(last=False)
 
     # ---- 对话 ----
-    async def answer(self, session: Session, text: str) -> dict:
+    async def answer(self, session: Session, text: str, speech: bool = False) -> dict:
         content = (text or "").strip()
         if not content:
             raise ServiceError(ErrorCode.TEXT_EMPTY, "提问内容不能为空", 422)
         if len(content) > 2000:
             raise ServiceError(ErrorCode.INVALID_REQUEST, "提问内容过长（上限 2000 字）", 422)
 
-        messages = self._build_messages(session, content)
+        messages = self._build_messages(session, content, speech)
         started = time.perf_counter()
         result = await self._call(messages)
         total_ms = (time.perf_counter() - started) * 1000
@@ -156,7 +157,9 @@ class DialogueEngine:
             "turn_index": len(session.turns),
         }
 
-    async def stream_answer(self, session: Session, text: str) -> AsyncIterator[dict]:
+    async def stream_answer(
+        self, session: Session, text: str, speech: bool = False
+    ) -> AsyncIterator[dict]:
         """流式问答：依次产出 start / delta / done 事件，结束后把本轮写入会话历史。"""
         content = (text or "").strip()
         if not content:
@@ -164,7 +167,7 @@ class DialogueEngine:
         if len(content) > 2000:
             raise ServiceError(ErrorCode.INVALID_REQUEST, "提问内容过长（上限 2000 字）", 422)
 
-        messages = self._build_messages(session, content)
+        messages = self._build_messages(session, content, speech)
         started = time.perf_counter()
         pieces: list[str] = []
         first_token_ms: float | None = None
@@ -228,15 +231,21 @@ class DialogueEngine:
             latency_ms=round((time.perf_counter() - started) * 1000, 1),
         )
 
-    def _build_messages(self, session: Session, user_text: str) -> list[dict]:
-        system = (
-            f"{self.system_prompt}\n当前时间：{_now_text()}。"
-            if self.system_prompt
-            else f"当前时间：{_now_text()}。"
-        )
-        messages: list[dict] = [{"role": "system", "content": system}]
+    def _build_messages(
+        self, session: Session, user_text: str, speech: bool = False
+    ) -> list[dict]:
+        # system 保持稳定（利于 DeepSeek 前缀缓存命中），时间放到本轮用户消息里
+        system = self.system_prompt or ""
+        if speech:
+            system = f"{system}{VOICE_PROMPT_SUFFIX}"
+
+        messages: list[dict] = []
+        if system:
+            messages.append({"role": "system", "content": system})
         for turn in session.turns[-self.max_history_turns :]:
             messages.append({"role": "user", "content": turn.user})
             messages.append({"role": "assistant", "content": turn.assistant})
-        messages.append({"role": "user", "content": user_text})
+        messages.append(
+            {"role": "user", "content": f"{user_text}\n\n（当前时间：{_now_text()}）"}
+        )
         return messages

@@ -456,15 +456,15 @@ curl http://127.0.0.1:8020/api/v1/info
 
 ---
 
-## 12. 性能参考（本机实测，CPU / Windows 11，2026-12-10）
+## 12. 性能参考（本机实测，CPU / Windows 11，2026-12-11）
 
 | 环节 | 耗时 | 说明 |
 | --- | --- | --- |
-| ASR（SenseVoiceSmall，CPU） | 0.8 ~ 1.0s | 5.6s 音频，RTF≈0.18 |
-| LLM（DeepSeek `deepseek-flash`） | 5.5 ~ 6.5s | 回答约 40 字，受网络与限流影响波动 |
-| TTS（Edge TTS 在线） | 7 ~ 12s | 受跨境网络影响，波动最大 |
-| 语音问答端到端 | 约 14s | ASR+LLM+TTS 串行 |
-| 文本问答（不合成） | 5.5 ~ 6.5s | 仅 LLM |
+| ASR（SenseVoiceSmall，CPU） | 0.5 ~ 1.0s | 5.6s 音频，RTF≈0.18 |
+| LLM（DeepSeek `deepseek-flash`） | 5 ~ 11s | 文字回答 200~300 字；语音请求 ≤80 字，约 6~7s |
+| TTS（Edge TTS 在线） | 7 ~ 12s | 受跨境网络影响，波动最大；字数越多越长 |
+| 语音问答端到端 | 约 14~18s | ASR+LLM+TTS 串行 |
+| 文本问答（不合成） | 6 ~ 11s | 仅 LLM，随回答字数增长 |
 | 服务冷启动 | 约 17.6s | 主要花在 import funasr/torch 与加载模型；`ASR_WARMUP=false` 可提前提供服务 |
 
 优化建议：TTS 波动较大时可换更低延迟的在线音色或本地 TTS；对话场景可对固定话术做音频缓存。
