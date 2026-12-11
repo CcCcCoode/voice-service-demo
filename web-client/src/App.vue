@@ -601,8 +601,11 @@ onBeforeUnmount(() => {
     </header>
 
     <p class="page-subtitle">
-      输入文字或点击麦克风提问，服务端完成语音识别 → 大模型问答 → 语音合成，回答逐字流式输出，语音来自本地部署的独立问答服务。
+      输入文字或点击麦克风提问。
     </p>
+
+    <!-- 顶部状态条：首屏常驻，不再占对话区高度 -->
+    <StatusBar :status="status" :timings="lastTimings" :health="health" />
 
     <div class="layout">
       <div class="main-column">
@@ -707,8 +710,6 @@ onBeforeUnmount(() => {
         >
           <span class="level-fill" :style="{ width: levelWidth }"></span>
         </div>
-
-        <StatusBar :status="status" :timings="lastTimings" :health="health" />
       </div>
 
       <!-- 右侧可展开/收起的抽屉：始终占一条窄边，展开后挤压主区，不遮挡、不需要关闭按钮 -->
@@ -840,10 +841,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .layout {
   display: flex;
-  flex: 1;
+  flex: none;
   gap: 16px;
-  align-items: stretch;
-  min-height: 0;
+  align-items: flex-start;
 }
 
 .main-column {
@@ -852,23 +852,23 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  min-height: 0;
 }
 
 .main-column > .mini-player,
 .main-column > .composer,
-.main-column > .level-bar,
-.main-column > .status-area {
+.main-column > .level-bar {
   flex: none;
 }
 
 /* ------------------------------------------------------------ 右侧抽屉 */
 .drawer {
+  position: sticky;
+  top: 16px;
   display: flex;
   flex: none;
-  align-self: stretch;
+  align-self: flex-start;
   height: auto;
-  max-height: none;
+  max-height: calc(100vh - 32px);
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--card);
@@ -955,6 +955,7 @@ onBeforeUnmount(() => {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1055,18 +1056,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .page {
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-
   .layout {
     flex-direction: column;
-    flex: none;
-  }
-
-  .chat-panel {
     flex: none;
   }
 

@@ -186,9 +186,9 @@ watch(
 <style scoped>
 .chat-panel {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-direction: column;
-  min-height: 0;
+  min-height: clamp(520px, calc(100vh - 390px), 800px);
 }
 
 .header-actions {
@@ -500,7 +500,7 @@ watch(
 
 @media (max-width: 960px) {
   .chat-panel {
-    min-height: 320px;
+    min-height: 380px;
   }
 }
 </style>
