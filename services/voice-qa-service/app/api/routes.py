@@ -76,11 +76,15 @@ async def _ask(request: Request, text: str, session_id: str | None, speech: bool
     dependencies=[Depends(verify_api_key)],
 )
 async def ask_text(payload: AskRequest, request: Request) -> AskResponse:
-    """输入文本，返回回答；`want_audio=true` 时同时返回合成语音地址。"""
+    """输入文本，返回回答；`want_audio=true` 时同时返回合成语音地址。
+
+    回答长度按文字策略（200~300 字，最多 600），`want_audio` 只影响是否合成语音，
+    不影响回答长短；朗读内容会被截到 `TTS_SPEAK_MAX_CHARS` 字。
+    """
     state = request.app.state
     started = time.perf_counter()
     try:
-        result = await _ask(request, payload.text, payload.session_id, speech=payload.want_audio)
+        result = await _ask(request, payload.text, payload.session_id, speech=False)
         audio = None
         if payload.want_audio:
             audio = await _synthesize(request, result["speech_text"], payload.voice)
@@ -133,6 +137,8 @@ async def ask_stream(payload: AskStreamRequest, request: Request) -> StreamingRe
     - `delta`：`{"text"}` 增量片段
     - `audio`：`{"url", "format", "size_bytes", "voice", "latency_ms"}`（want_audio=true 时）
     - `done`：完整回答、provider/model、`timings{first_token_ms, llm_ms, tts_ms, total_ms}`
+
+    回答长度按文字策略（200~300 字，最多 600），`want_audio` 只决定是否返回语音。
     """
     state = request.app.state
     started = time.perf_counter()
@@ -141,7 +147,7 @@ async def ask_stream(payload: AskStreamRequest, request: Request) -> StreamingRe
         try:
             session = state.engine.get_or_create(payload.session_id)
             async for item in state.engine.stream_answer(
-                session, payload.text, speech=payload.want_audio
+                session, payload.text, speech=False
             ):
                 kind = item["event"]
                 if kind == "start":

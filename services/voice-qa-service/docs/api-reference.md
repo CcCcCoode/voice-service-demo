@@ -102,6 +102,7 @@
 ```
 
 > `audio` 在 `want_audio=false` 时为 `null`。
+> `want_audio` 只决定是否合成语音，**不影响回答长短**：文字回答按 200~300 字、明确要求时最多 600 字生成；朗读只取前 `TTS_SPEAK_MAX_CHARS`（默认 300）字。
 > `degraded=true` 表示大模型不可用、已由规则引擎兜底，`fallback_reason` 给出原因（如 `api_key_missing`、`llm_timeout`）。
 
 ### 示例
@@ -138,7 +139,7 @@ new Audio(data.audio.url).play();
 | --- | --- | --- | --- | --- |
 | `text` | string | 是 | - | 提问内容，1~2000 字 |
 | `session_id` | string | 否 | 自动生成 | 同 `/ask`，用于多轮上下文 |
-| `want_audio` | bool | 否 | `true` | 为 `true` 时在文字结束后合成语音并推送 `audio` 事件 |
+| `want_audio` | bool | 否 | `true` | 为 `true` 时在文字结束后合成语音并推送 `audio` 事件（不影响回答长短） |
 | `voice` | string | 否 | 服务默认 | 覆盖 TTS 音色 |
 
 ### 事件说明
@@ -210,6 +211,8 @@ while (true) {
 ## 4. POST /api/v1/ask/voice —— 语音问答（语音进、语音出）
 
 一次请求完成 **ASR → 问答 → TTS**，返回识别文本、回答文本与合成语音地址。
+
+> 语音提问默认按 80 字以内口语化回答；用户明确要求背诵、列举或详细展开时最多 600 字，语音只朗读前 `TTS_SPEAK_MAX_CHARS`（默认 300）字。
 
 ### 请求体（multipart/form-data）
 
@@ -461,7 +464,7 @@ curl http://127.0.0.1:8020/api/v1/info
 | 环节 | 耗时 | 说明 |
 | --- | --- | --- |
 | ASR（SenseVoiceSmall，CPU） | 0.5 ~ 1.0s | 5.6s 音频，RTF≈0.18 |
-| LLM（DeepSeek `deepseek-flash`） | 5 ~ 11s | 文字回答 200~300 字；语音请求 ≤80 字，约 6~7s |
+| LLM（DeepSeek `deepseek-flash`） | 5 ~ 11s | 文字回答 200~300 字；语音提问 ≤80 字，约 6~7s |
 | TTS（Edge TTS 在线） | 7 ~ 12s | 受跨境网络影响，波动最大；字数越多越长 |
 | 语音问答端到端 | 约 14~18s | ASR+LLM+TTS 串行 |
 | 文本问答（不合成） | 6 ~ 11s | 仅 LLM，随回答字数增长 |

@@ -25,9 +25,9 @@
 
 | 场景 | 长度约束 | 实现方式 |
 | --- | --- | --- |
-| 文字问答 | 一般 200~300 字，用户明确要求时最多 600 字 | 内置 system prompt |
-| 需要语音（`want_audio=true`） | 80 字以内、口语化 | 在 system prompt 末尾追加朗读约束 |
-| 语音只播报前 N 字 | 300 字 | `TTS_SPEAK_MAX_CHARS` |
+| 文字问答（`/ask`、`/ask/stream`） | 一般 200~300 字，用户明确要求时最多 600 字 | 内置 system prompt；`want_audio` 只决定是否合成语音，不影响回答长短 |
+| 语音提问（`/ask/voice`） | 默认 80 字以内、口语化；明确要求背诵/列举/展开时可写到 600 字 | system prompt 末尾追加 `VOICE_PROMPT_SUFFIX` |
+| 语音只播报前 N 字 | 300 字 | `TTS_SPEAK_MAX_CHARS`（超出部分只显示文字，不朗读） |
 
 `LLM_MAX_TOKENS` 默认 2000，用于保证 600 字回答不被截断（模型内部推理也会消耗输出 token）。
 
