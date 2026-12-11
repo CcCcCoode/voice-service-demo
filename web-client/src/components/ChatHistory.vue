@@ -7,12 +7,14 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['new', 'replay', 'notice'])
+const emit = defineEmits(['replay', 'notice', 'suggest'])
 
 const listRef = ref(null)
 const voiceAudio = ref(null)
 const voiceSrc = ref('')
 const playingVoiceId = ref('')
+
+const suggestions = ['做一个自我介绍', '现在几点？', '用三句话解释 REST API', '讲个冷笑话']
 
 function formatDuration(ms) {
   const seconds = Math.max(1, Math.round((Number(ms) || 0) / 1000))
@@ -58,10 +60,13 @@ async function toggleVoice(message) {
   }
 }
 
-function formatTime(iso) {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleTimeString('zh-CN', { hour12: false })
+async function copyText(message) {
+  try {
+    await navigator.clipboard.writeText(message.text || '')
+    emit('notice', '已复制回答内容')
+  } catch {
+    emit('notice', '当前浏览器不允许写入剪贴板')
+  }
 }
 
 function timingText(timings) {
@@ -86,88 +91,103 @@ watch(
 </script>
 
 <template>
-  <section class="panel chat-panel">
-    <header class="panel-header">
-      <span class="panel-tag">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
-        </svg>
-        对话历史
-      </span>
-      <div class="header-actions">
-        <span v-if="messages.length" class="message-count">{{ messages.length }} 条</span>
-        <button class="ghost-btn" type="button" :disabled="loading || busy" @click="$emit('new')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          新对话
-        </button>
-      </div>
-    </header>
-
+  <section class="chat-panel">
     <div ref="listRef" class="chat-list">
       <div v-if="loading && !messages.length" class="empty">
-        <span class="empty-hint">正在加载历史对话…</span>
+        <p class="empty-hint">正在加载历史对话…</p>
       </div>
 
+      <!-- 空状态：品牌 + 建议问题 -->
       <div v-else-if="!messages.length" class="empty">
-        <div class="empty-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <div class="empty-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
             <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
           </svg>
         </div>
-        <p class="empty-title">还没有对话</p>
-        <p class="empty-hint">在下方输入问题，或点击麦克风说话，AI 会逐字流式回答</p>
+        <h2 class="empty-title">我是小智，有什么可以帮你？</h2>
+        <p class="empty-sub">可以直接打字，也可以点麦克风说话，回答会逐字流式输出</p>
+        <div class="suggestions">
+          <button
+            v-for="item in suggestions"
+            :key="item"
+            class="suggestion"
+            type="button"
+            :disabled="busy"
+            @click="emit('suggest', item)"
+          >
+            {{ item }}
+          </button>
+        </div>
       </div>
 
       <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
-        <div class="avatar">{{ message.role === 'assistant' ? '智' : '我' }}</div>
-        <div class="msg-body">
-          <!-- 语音提问：原声气泡，点一下就能听到自己刚才说的话 -->
-          <div
-            v-if="message.voice && message.audio_url"
-            class="bubble voice-bubble"
-            :class="{ playing: playingVoiceId === message.id }"
+        <!-- 语音提问：原声气泡，点一下就能听到自己刚才说的话 -->
+        <div
+          v-if="message.voice && message.audio_url"
+          class="voice-bubble"
+          :class="{ playing: playingVoiceId === message.id }"
+        >
+          <button
+            class="voice-play"
+            type="button"
+            :aria-label="playingVoiceId === message.id ? '暂停原声' : '播放原声'"
+            @click="toggleVoice(message)"
           >
-            <button
-              class="voice-play"
-              type="button"
-              :aria-label="playingVoiceId === message.id ? '暂停原声' : '播放原声'"
-              @click="toggleVoice(message)"
-            >
-              <svg v-if="playingVoiceId !== message.id" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" />
-              </svg>
-              <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="7" y="5" width="3.5" height="14" rx="1.2" />
-                <rect x="13.5" y="5" width="3.5" height="14" rx="1.2" />
-              </svg>
-            </button>
-            <span class="voice-wave" aria-hidden="true">
-              <i v-for="n in 14" :key="n" :style="{ height: `${30 + ((n * 37) % 60)}%` }"></i>
-            </span>
-            <span class="voice-dur">{{ formatDuration(message.duration_ms) }}</span>
-          </div>
-          <div v-else class="bubble" :class="{ pending: message.pending, streaming: message.streaming }">
+            <svg v-if="playingVoiceId !== message.id" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="5" width="3.5" height="14" rx="1.2" />
+              <rect x="13.5" y="5" width="3.5" height="14" rx="1.2" />
+            </svg>
+          </button>
+          <span class="voice-wave" aria-hidden="true">
+            <i v-for="n in 14" :key="n" :style="{ height: `${30 + ((n * 37) % 60)}%` }"></i>
+          </span>
+          <span class="voice-dur">{{ formatDuration(message.duration_ms) }}</span>
+        </div>
+
+        <template v-else-if="message.role === 'user'">
+          <p class="user-bubble">{{ message.text }}</p>
+        </template>
+
+        <!-- 助手：无气泡纯文本 -->
+        <template v-else>
+          <p class="assistant-text" :class="{ pending: message.pending }">
             <span v-if="message.streaming && !message.text" class="thinking">正在思考…</span>
             <template v-else>{{ message.text }}</template>
             <span v-if="message.streaming" class="caret" aria-hidden="true"></span>
-          </div>
-          <p v-if="message.voice && message.text && !message.pending" class="voice-caption">{{ message.text }}</p>
-          <div class="msg-meta">
-            <span>{{ formatTime(message.created_at) }}</span>
-            <span v-if="timingText(message.timings)">{{ timingText(message.timings) }}</span>
-            <button
-              v-if="message.role === 'assistant' && message.audio_url"
-              class="link-btn"
-              type="button"
-              @click="$emit('replay', message)"
-            >
-              重播语音
+          </p>
+          <div class="assistant-meta">
+            <button v-if="message.text" class="meta-btn" type="button" title="复制回答" @click="copyText(message)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2.4" />
+                <path d="M15 5.5A1.5 1.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A1.5 1.5 0 0 0 5.5 15" />
+              </svg>
             </button>
+            <button
+              v-if="message.audio_url"
+              class="meta-btn"
+              type="button"
+              title="重播语音"
+              @click="emit('replay', message)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+              </svg>
+            </button>
+            <span v-if="timingText(message.timings)" class="meta-timing">{{ timingText(message.timings) }}</span>
           </div>
-        </div>
+        </template>
+
+        <p v-if="message.voice && message.text && !message.pending" class="voice-caption">
+          {{ message.text }}
+          <span v-if="message.timings?.asr_ms" class="voice-asr">
+            · 识别 {{ (Number(message.timings.asr_ms) / 1000).toFixed(1) }}s
+          </span>
+        </p>
       </div>
     </div>
 
@@ -188,58 +208,16 @@ watch(
   display: flex;
   flex: none;
   flex-direction: column;
-  min-height: clamp(520px, calc(100vh - 390px), 800px);
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.message-count {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.ghost-btn svg {
-  width: 12px;
-  height: 12px;
-}
-
-.ghost-btn:hover:not(:disabled) {
-  border-color: #cfc8ff;
-  background: var(--primary-softer);
-  color: var(--primary-dark);
-}
-
-.ghost-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+  min-height: clamp(480px, calc(100vh - 360px), 760px);
 }
 
 .chat-list {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 26px;
   min-height: 0;
-  padding: 16px;
+  padding: 8px 4px 20px;
   overflow-y: auto;
   scroll-behavior: smooth;
 }
@@ -250,133 +228,145 @@ watch(
 
 .chat-list::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: #dfe1e8;
+  background: #e2e3ea;
 }
 
 .chat-list::-webkit-scrollbar-track {
   background: transparent;
 }
 
+/* ------------------------------------------------------------ 空状态 */
 .empty {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   padding: 40px 20px;
   text-align: center;
 }
 
-.empty-icon {
+.empty-logo {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  background: var(--primary-softer);
-  color: var(--primary);
+  width: 60px;
+  height: 60px;
+  margin-bottom: 2px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #7c6cf0, #a99cff);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(108, 92, 231, 0.25);
 }
 
-.empty-icon svg {
-  width: 26px;
-  height: 26px;
+.empty-logo svg {
+  width: 28px;
+  height: 28px;
 }
 
 .empty-title {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+}
+
+.empty-sub {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .empty-hint {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13px;
 }
 
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.suggestion {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.suggestion:hover:not(:disabled) {
+  border-color: #cfc6ff;
+  color: var(--primary-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(108, 92, 231, 0.1);
+}
+
+.suggestion:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ 消息 */
 .msg {
   display: flex;
-  gap: 10px;
-  max-width: 88%;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .msg.user {
-  align-self: flex-end;
-  flex-direction: row-reverse;
-}
-
-.avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.msg.assistant .avatar {
-  background: var(--primary-soft);
-  color: var(--primary-dark);
-}
-
-.msg.user .avatar {
-  background: #e8f0ff;
-  color: #3b6fd4;
-}
-
-.msg-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.msg.user .msg-body {
   align-items: flex-end;
 }
 
-.bubble {
-  padding: 10px 13px;
-  border-radius: 12px;
-  font-size: 14px;
-  line-height: 1.62;
+.msg.assistant {
+  align-items: flex-start;
+}
+
+.user-bubble {
+  max-width: 78%;
+  margin: 0;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: var(--primary-soft);
+  color: #362f6b;
+  font-size: 15px;
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.msg.assistant .bubble {
-  border: 1px solid var(--line);
-  border-top-left-radius: 4px;
-  background: var(--card-soft);
+.assistant-text {
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 15.5px;
+  line-height: 1.78;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
-.msg.user .bubble {
-  border-top-right-radius: 4px;
-  background: var(--primary-soft);
-  color: #312c5e;
-}
-
-.bubble.pending {
-  color: var(--muted);
-}
-
-.bubble .thinking {
+.assistant-text.pending,
+.assistant-text .thinking {
   color: var(--muted);
 }
 
 .caret {
   display: inline-block;
   width: 2px;
-  height: 1em;
+  height: 1.05em;
   margin-left: 2px;
-  vertical-align: -0.12em;
+  vertical-align: -0.16em;
+  border-radius: 2px;
   background: var(--primary);
-  border-radius: 1px;
   animation: caret-blink 1s steps(2, start) infinite;
 }
 
@@ -386,37 +376,53 @@ watch(
   }
 }
 
-.msg-meta {
+.assistant-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 6px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.link-btn {
+.meta-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
-  color: var(--primary);
-  font-size: 11px;
-  font-weight: 600;
+  color: #b3b7c2;
   cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.link-btn:hover {
-  text-decoration: underline;
+.meta-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
-/* 语音提问气泡：原声可回放 */
+.meta-btn:hover {
+  border-color: var(--line);
+  background: var(--card-soft);
+  color: var(--primary);
+}
+
+.meta-timing {
+  margin-left: 2px;
+  color: #a7abba;
+}
+
+/* ------------------------------------------------------ 语音提问气泡 */
 .voice-bubble {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   min-width: 150px;
-  padding: 8px 14px 8px 8px;
+  padding: 7px 14px 7px 7px;
+  border-radius: 16px;
+  background: var(--primary-soft);
 }
 
 .voice-bubble.playing {
@@ -427,8 +433,8 @@ watch(
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -479,19 +485,23 @@ watch(
 }
 
 .voice-dur {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #4c4390;
 }
 
 .voice-caption {
-  max-width: 100%;
-  margin: 4px 2px 0;
+  max-width: 78%;
+  margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
   text-align: right;
   word-break: break-word;
+}
+
+.voice-asr {
+  color: #b3b7c2;
 }
 
 .voice-audio {
@@ -501,6 +511,10 @@ watch(
 @media (max-width: 960px) {
   .chat-panel {
     min-height: 380px;
+  }
+
+  .suggestions {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

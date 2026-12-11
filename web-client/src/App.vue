@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import ChatHistory from './components/ChatHistory.vue'
 import ReplyPanel from './components/ReplyPanel.vue'
-import StatusBar from './components/StatusBar.vue'
 import {
   askStream,
   createId,
@@ -109,11 +108,15 @@ const levelWidth = computed(() =>
   isRecording.value ? `${Math.max(4, Math.round(level.value * 100))}%` : undefined,
 )
 
-const composerHint = computed(() => {
-  if (!supported.value) return '当前浏览器不支持录音，可直接输入文字提问。'
-  if (isRecording.value) return '再次点击麦克风结束并发送；按 Esc 取消。'
-  if (busy.value) return '正在生成回答，可随时停止。'
-  return 'Enter 发送 · Shift+Enter 换行 · 点击麦克风说话（最长 60 秒）。'
+const headerStatus = computed(() => {
+  if (!health.value) return { text: '服务未连接', cls: 'off' }
+  if (health.value.status !== 'ok') return { text: '服务异常', cls: 'error' }
+  return { text: busy.value ? '正在生成…' : '服务正常', cls: busy.value ? 'busy' : 'ok' }
+})
+
+const headerStatusTitle = computed(() => {
+  if (!health.value) return '请先启动 voice-qa-service（默认 127.0.0.1:8020）'
+  return `ASR ${asrLabel.value} · 模型 ${llmLabel.value} · 音色 ${ttsLabel.value}`
 })
 
 function setStatus(kind, text, detail = '') {
@@ -340,6 +343,13 @@ async function sendText() {
   draft.value = ''
   lastText.value = text
   await runAsk(text, { restoreDraftOnError: true })
+}
+
+/** 点击空状态里的建议问题：直接发送 */
+function sendSuggestion(text) {
+  if (busy.value || isRecording.value) return
+  draft.value = text
+  sendText()
 }
 
 /**
@@ -588,24 +598,54 @@ onBeforeUnmount(() => {
 <template>
   <main class="page">
     <header class="page-header">
-      <div class="brand-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
-        </svg>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="page-title">小智</h1>
+          <span class="brand-sub">
+            语音问答助手
+            <em v-if="versionLabel">{{ versionLabel }}</em>
+          </span>
+        </div>
       </div>
-      <div class="title-wrap">
-        <h1 class="page-title">智能语音问答助手</h1>
-        <span v-if="versionLabel" class="version-badge">{{ versionLabel }}</span>
+
+      <div class="header-right">
+        <span class="health-chip" :class="headerStatus.cls" :title="headerStatusTitle">
+          <i class="health-dot" aria-hidden="true"></i>
+          {{ headerStatus.text }}
+        </span>
+        <button
+          class="header-btn"
+          type="button"
+          :disabled="busy || isRecording"
+          title="开启新对话"
+          @click="startNewSession"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          新对话
+        </button>
+        <button
+          class="header-btn"
+          type="button"
+          :aria-expanded="drawerOpen"
+          title="展开或收起语音与连接设置"
+          @click="drawerOpen = !drawerOpen"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.2.6.76 1.02 1.4 1.02H21a2 2 0 1 1 0 4h-.09c-.64 0-1.2.42-1.4 1Z" />
+          </svg>
+          语音与设置
+        </button>
       </div>
     </header>
-
-    <p class="page-subtitle">
-      输入文字或点击麦克风提问。
-    </p>
-
-    <!-- 顶部状态条：首屏常驻，不再占对话区高度 -->
-    <StatusBar :status="status" :timings="lastTimings" :health="health" />
 
     <div class="layout">
       <div class="main-column">
@@ -613,9 +653,9 @@ onBeforeUnmount(() => {
           :messages="messages"
           :loading="historyLoading"
           :busy="busy"
-          @new="startNewSession"
           @replay="replayMessage"
-          @notice="(message) => pushToast(message, { type: 'warn' })"
+          @suggest="sendSuggestion"
+          @notice="(message) => pushToast(message)"
         />
 
         <!-- 常驻播放条：抽屉关着也能听、能暂停、能拖动 -->
@@ -648,28 +688,28 @@ onBeforeUnmount(() => {
           </a>
         </section>
 
-        <form class="panel composer" @submit.prevent="sendText">
-          <div class="composer-input">
-            <textarea
-              v-model="draft"
-              class="composer-textarea"
-              rows="2"
-              maxlength="2000"
-              :disabled="busy"
-              placeholder="输入问题，Enter 发送，Shift+Enter 换行"
-              aria-label="输入问题"
-              @keydown.enter.exact.prevent="sendText"
-            ></textarea>
-            <div class="composer-tools">
-              <label class="switch" title="开启后回答会同时合成为语音">
-                <input v-model="voiceEnabled" type="checkbox" :disabled="busy || isRecording" />
-                <span class="switch-track" aria-hidden="true"></span>
-                <span class="switch-label">语音回复</span>
-              </label>
-              <span class="composer-hint">{{ composerHint }}</span>
-            </div>
-          </div>
-          <div class="composer-actions">
+        <!-- 输入框：大圆角悬浮白卡，内部只有输入与一排小按钮 -->
+        <form class="composer" @submit.prevent="sendText">
+          <textarea
+            v-model="draft"
+            class="composer-textarea"
+            rows="1"
+            maxlength="2000"
+            :disabled="busy"
+            :placeholder="isRecording ? '正在录音，点击麦克风结束并发送…' : '给小智发送消息'"
+            aria-label="输入问题"
+            @keydown.enter.exact.prevent="sendText"
+          ></textarea>
+
+          <div class="composer-bar">
+            <label class="switch" title="开启后回答会同时合成为语音">
+              <input v-model="voiceEnabled" type="checkbox" :disabled="busy || isRecording" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="switch-label">语音回复</span>
+            </label>
+
+            <span class="bar-spacer"></span>
+
             <button
               class="mic-btn"
               type="button"
@@ -677,39 +717,60 @@ onBeforeUnmount(() => {
               :disabled="busy || !supported || micStarting"
               :aria-label="isRecording ? '结束录音并发送' : '点击说话'"
               :aria-pressed="isRecording"
+              :title="
+                !supported
+                  ? '当前浏览器不支持录音'
+                  : micStarting
+                    ? '正在打开麦克风…'
+                    : isRecording
+                      ? `录音中 ${elapsedLabel}·点击结束并发送`
+                      : '点击说话（最长 60 秒，Esc 取消）'
+              "
               @click="toggleRecording"
               @contextmenu.prevent
             >
-              <span class="mic-dot" aria-hidden="true"></span>
-              <span class="mic-text">
-                {{ micStarting ? '正在打开麦克风…' : isRecording ? `录音中 ${elapsedLabel} · 点击结束` : '点击说话' }}
-              </span>
+              <svg v-if="!isRecording" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" rx="2.4" />
+              </svg>
             </button>
+
             <button
               v-if="!busy"
               class="send-btn"
               type="submit"
               :disabled="!draft.trim()"
+              aria-label="发送"
+              title="发送（Enter）"
             >
-              发送
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+              </svg>
             </button>
-            <button v-else class="send-btn stop" type="button" @click="stopStreaming">
-              停止
+            <button v-else class="send-btn stop" type="button" aria-label="停止生成" title="停止生成" @click="stopStreaming">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="7.5" y="7.5" width="9" height="9" rx="2" />
+              </svg>
             </button>
+          </div>
+
+          <div
+            v-if="isRecording"
+            class="level-bar recording"
+            role="progressbar"
+            aria-label="录音电平"
+            :aria-valuenow="Math.round(level * 100)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span class="level-fill" :style="{ width: levelWidth }"></span>
           </div>
         </form>
 
-        <div
-          class="level-bar"
-          :class="{ recording: isRecording, processing: busy && !isRecording }"
-          role="progressbar"
-          aria-label="录音电平"
-          :aria-valuenow="Math.round(level * 100)"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <span class="level-fill" :style="{ width: levelWidth }"></span>
-        </div>
+        <p class="composer-foot">Enter 发送 · Shift+Enter 换行 · 内容由 AI 生成，请仔细甄别</p>
       </div>
 
       <!-- 右侧可展开/收起的抽屉：始终占一条窄边，展开后挤压主区，不遮挡、不需要关闭按钮 -->
@@ -718,7 +779,8 @@ onBeforeUnmount(() => {
           class="drawer-rail"
           type="button"
           :aria-expanded="drawerOpen"
-          :title="drawerOpen ? '收起设置面板' : '展开设置面板'"
+          :aria-label="drawerOpen ? '收起设置面板' : '展开设置面板'"
+          :title="drawerOpen ? '收起语音与设置' : '语音与设置'"
           @click="drawerOpen = !drawerOpen"
         >
           <span class="rail-chevron-wrap">
@@ -726,13 +788,11 @@ onBeforeUnmount(() => {
               <path d="M15 18l-6-6 6-6" />
             </svg>
           </span>
-          <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
             <circle cx="15" cy="7" r="2.2" />
             <circle cx="9" cy="17" r="2.2" />
           </svg>
-          <span class="rail-label">语音与设置</span>
-          <span class="rail-hint">点击展开</span>
         </button>
 
         <div v-show="drawerOpen" class="drawer-panel">
@@ -750,6 +810,7 @@ onBeforeUnmount(() => {
 
           <div class="drawer-body">
             <ReplyPanel
+              v-if="replyAudio"
               :audio-url="replyAudio"
               :playing="audioPlaying"
               :current-time="audioTime"
@@ -757,6 +818,7 @@ onBeforeUnmount(() => {
               @toggle="togglePlay"
               @seek="seekRatio"
             />
+            <p v-else class="reply-empty">开启「语音回复」后，每条回答会自动生成语音，并在这里回放与下载。</p>
 
             <section class="panel settings-panel">
               <header class="panel-header">
@@ -794,13 +856,12 @@ onBeforeUnmount(() => {
                 </label>
 
                 <label class="field">
-                  <span>X-API-Key（服务开启鉴权时填写，留空表示不鉴权）</span>
+                  <span>X-API-Key（可选，留空不鉴权）</span>
                   <span class="field-row">
                     <input v-model="apiKeyInput" type="password" autocomplete="off" placeholder="留空表示不鉴权" />
                     <button class="ghost-btn" type="button" @click="applyApiKey">保存</button>
                   </span>
                 </label>
-
                 <p class="settings-note">
                   页面通过 Vite 代理访问 <code>/api</code> 与 <code>/media</code>；服务需先启动，否则会提示“服务未连接”。
                 </p>
@@ -842,7 +903,7 @@ onBeforeUnmount(() => {
 .layout {
   display: flex;
   flex: none;
-  gap: 16px;
+  gap: 18px;
   align-items: flex-start;
 }
 
@@ -852,6 +913,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  max-width: 960px;
+  margin: 0 auto;
 }
 
 .main-column > .mini-player,
@@ -869,17 +932,13 @@ onBeforeUnmount(() => {
   align-self: flex-start;
   height: auto;
   max-height: calc(100vh - 32px);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
-  box-shadow: 0 12px 32px rgba(76, 66, 150, 0.1);
-  overflow: hidden;
   transition: width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
-  width: 54px;
+  width: 42px;
 }
 
 .drawer.open {
-  width: min(400px, 40vw);
+  width: min(380px, 36vw);
+  gap: 10px;
 }
 
 .drawer-rail {
@@ -887,36 +946,43 @@ onBeforeUnmount(() => {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  width: 54px;
-  padding: 14px 0 18px;
+  gap: 10px;
+  width: 42px;
+  padding: 6px 0;
   border: 0;
-  border-right: 1px dashed rgba(124, 108, 255, 0.28);
-  background: linear-gradient(180deg, #faf8ff 0%, #f2edff 52%, #faf8ff 100%);
-  color: var(--primary-dark);
+  border-radius: 14px;
+  background: transparent;
+  color: #b0b3c0;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: color 0.18s ease, background-color 0.18s ease;
 }
 
 .drawer-rail:hover {
-  background: linear-gradient(180deg, #f4f0ff 0%, #e9e2ff 52%, #f4f0ff 100%);
+  background: var(--card);
+  color: var(--primary);
 }
 
 .rail-chevron-wrap {
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: #fff;
+  background: var(--card);
+  color: #9a96b8;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.drawer-rail:hover .rail-chevron-wrap {
+  border-color: #cfc6ff;
   color: var(--primary);
-  box-shadow: 0 2px 8px rgba(108, 92, 231, 0.2);
 }
 
 .rail-chevron {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   transition: transform 0.28s ease;
 }
 
@@ -928,26 +994,7 @@ onBeforeUnmount(() => {
   flex: none;
   width: 18px;
   height: 18px;
-  opacity: 0.75;
-}
-
-.rail-label {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.3em;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--primary-dark);
-}
-
-.rail-hint {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.12em;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.drawer.open .rail-hint {
-  opacity: 0;
+  opacity: 0.8;
 }
 
 .drawer-panel {
@@ -956,6 +1003,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 10px 30px rgba(38, 32, 84, 0.07);
   overflow: hidden;
 }
 
@@ -985,8 +1036,30 @@ onBeforeUnmount(() => {
   flex: 1;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
+  padding: 14px;
   overflow-y: auto;
+}
+
+/* 抽屉内部去掉卡片描边，用分组 + 细分割线组织信息 */
+.drawer-body :deep(.panel) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.drawer-body :deep(.panel-header) {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reply-empty {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--primary-softer);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
 }
 
 /* 抽屉关着也常驻、可操作的播放条 */
@@ -994,7 +1067,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 9px 14px;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(38, 32, 84, 0.06);
 }
 
 .mini-play {
@@ -1046,15 +1121,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.send-btn.stop {
-  background: #3b4252;
-  box-shadow: 0 4px 12px rgba(59, 66, 82, 0.26);
-}
-
-.send-btn.stop:hover {
-  background: #2b303c;
-}
-
 @media (max-width: 900px) {
   .layout {
     flex-direction: column;
@@ -1080,15 +1146,6 @@ onBeforeUnmount(() => {
   .rail-chevron-wrap {
     width: 24px;
     height: 24px;
-  }
-
-  .rail-label {
-    writing-mode: horizontal-tb;
-    letter-spacing: 0.12em;
-  }
-
-  .rail-hint {
-    display: none;
   }
 
   .drawer-panel {
