@@ -902,9 +902,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .layout {
   display: flex;
-  flex: none;
+  flex: 1;
   gap: 18px;
-  align-items: flex-start;
+  align-items: stretch;
+  min-height: 0;
 }
 
 .main-column {
@@ -913,25 +914,26 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 0;
   max-width: 960px;
   margin: 0 auto;
 }
 
 .main-column > .mini-player,
-.main-column > .composer,
-.main-column > .level-bar {
+.main-column > .composer {
+  flex: none;
+}
+
+.main-column > .composer-foot {
   flex: none;
 }
 
 /* ------------------------------------------------------------ 右侧抽屉 */
 .drawer {
-  position: sticky;
-  top: 16px;
   display: flex;
   flex: none;
-  align-self: flex-start;
-  height: auto;
-  max-height: calc(100vh - 32px);
+  align-self: stretch;
+  min-height: 0;
   transition: width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
   width: 42px;
 }
@@ -1122,6 +1124,12 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
+  :global(.page) {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
   .layout {
     flex-direction: column;
     flex: none;

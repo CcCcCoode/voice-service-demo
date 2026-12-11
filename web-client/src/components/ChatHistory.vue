@@ -206,9 +206,9 @@ watch(
 <style scoped>
 .chat-panel {
   display: flex;
-  flex: none;
+  flex: 1;
   flex-direction: column;
-  min-height: clamp(480px, calc(100vh - 360px), 760px);
+  min-height: 0;
 }
 
 .chat-list {
@@ -516,5 +516,4 @@ watch(
   .suggestions {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-</style>
+}</style>

@@ -65,9 +65,11 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   width: min(1440px, 100%);
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   margin: 0 auto;
   padding: 20px 40px 16px;
+  overflow: hidden;
 }
 
 .page-header {
